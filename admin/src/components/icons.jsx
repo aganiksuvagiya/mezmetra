@@ -85,10 +85,12 @@ export const TagIcon = make(
 );
 export const ListIcon = make(<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" />);
 // A dining table from the front: a thick rounded top on three legs. Reads as "table" even at 18px.
+// A table with a covered dish on it.
 export const TableIcon = make(
   <>
-    <rect x="3" y="7" width="18" height="4" rx="2" />
-    <path d="M6 11v9M18 11v9M12 11v5" />
+    <path d="M3 15h18M6 15l-1 5.5M18 15l1 5.5" />
+    <path d="M6.5 11.5a5.5 5.5 0 0 1 11 0z" />
+    <path d="M12 6V4" />
   </>,
 );
 export const QrIcon = make(

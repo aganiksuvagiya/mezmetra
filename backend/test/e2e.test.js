@@ -4895,3 +4895,44 @@ describe('the printed bill and the bill details', () => {
     assert.deepEqual(taxLines({ subtotal: 100, tax: 0 }, { gstin: 'x', tax_percent: 0 }), []);
   });
 });
+
+describe('orders by table', () => {
+  const PASSWORD = 'a-long-enough-password';
+
+  it('counts each table\'s orders and money still to collect, and lists one table\'s orders', async () => {
+    const make = async (email) => {
+      const token = (await signupAccount({ name: 'Table Cafe', email, password: PASSWORD })).body.data.token;
+      const cat = (await api('POST', '/api/admin/categories', { token, body: { name: 'Tea' } })).body.data;
+      const itemId = (await api('POST', '/api/admin/items', { token, body: { category_id: cat.id, name: 'Chai', price: 40 } })).body.data.id;
+      const tables = [];
+      for (const number of ['T-1', 'T-10']) tables.push((await api('POST', '/api/admin/tables', { token, body: { number, capacity: 2 } })).body.data);
+      return { token, itemId, tables };
+    };
+    const a = await make('bytable@example.test');
+    const other = await make('bytable-other@example.test');
+    assert.deepEqual([a.tables[0].open_orders, a.tables[0].unpaid_total], [0, 0]);
+    const order = (t) => api('POST', `/api/public/t/${t.qr_url.split('/').pop()}/orders`, { body: { items: [{ item_id: a.itemId, quantity: 1 }], payment_method: 'cash' } });
+    for (let i = 0; i < 4; i += 1) assert.equal((await order(a.tables[0])).status, 201);
+    assert.equal((await order(a.tables[1])).status, 201);
+
+    const ids = (await api('GET', `/api/admin/orders?table_id=${a.tables[0].id}`, { token: a.token })).body.data.map((o) => o.id).sort((x, y) => x - y);
+    assert.equal(ids.length, 4, 'table T-1 does not include T-10');
+    const patch = (id, status) => api('PATCH', `/api/admin/orders/${id}/status`, { token: a.token, body: { status } });
+    await patch(ids[1], 'accepted');
+    await patch(ids[2], 'accepted');
+    await api('POST', `/api/admin/orders/${ids[2]}/ready`, { token: a.token });
+    await patch(ids[3], 'cancelled');
+    await api('POST', `/api/admin/orders/${ids[1]}/cash-payment`, { token: a.token });
+
+    const t = (await api('GET', '/api/admin/tables', { token: a.token })).body.data.find((x) => x.id === a.tables[0].id);
+    assert.deepEqual([t.availability, t.open_orders, t.new_orders, t.ready_orders, t.unpaid_total], ['occupied', 3, 1, 1, 80]);
+    const counts = (await api('GET', `/api/admin/orders/counts?table_id=${a.tables[0].id}`, { token: a.token })).body.data;
+    assert.deepEqual([counts.all, counts.active, counts.cancelled], [4, 3, 1]);
+    assert.equal((await api('GET', '/api/admin/orders/counts', { token: a.token })).body.data.all, 5);
+
+    // Another restaurant sees nothing of it.
+    assert.deepEqual((await api('GET', `/api/admin/orders?table_id=${a.tables[0].id}`, { token: other.token })).body.data, []);
+    assert.equal((await api('GET', `/api/admin/orders/counts?table_id=${a.tables[0].id}`, { token: other.token })).body.data.all, 0);
+    assert.equal((await api('GET', '/api/admin/orders?table_id=abc', { token: a.token })).status, 400);
+  });
+});

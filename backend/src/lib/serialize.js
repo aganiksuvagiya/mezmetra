@@ -107,6 +107,11 @@ export const tableOut = (t, qrUrl) => ({
   area: t.area,
   is_active: t.is_active,
   availability: !t.is_active ? 'maintenance' : t.occupied ? 'occupied' : 'available',
+  // Orders not finished yet (of which new, not yet accepted, and marked ready), and the money still to be collected.
+  open_orders: Number(t.open_orders ?? 0),
+  new_orders: Number(t.new_orders ?? 0),
+  ready_orders: Number(t.ready_orders ?? 0),
+  unpaid_total: toRupees(Number(t.unpaid_paise ?? 0)),
   qr_url: qrUrl,
   code: t.code, // the 4 digits printed on the table's QR card (asked for when the restaurant requires it)
   created_at: t.created_at,

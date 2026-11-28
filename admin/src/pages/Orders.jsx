@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router-dom';
 import { Button } from '../components/Button.jsx';
 import { Card, PageHeader } from '../components/Card.jsx';
 import { Alert, EmptyState, ErrorState } from '../components/EmptyState.jsx';
+import FilterSelect from '../components/FilterSelect.jsx';
 import { ChevronRightIcon, OrdersIcon, RefreshIcon } from '../components/icons.jsx';
 import { OrderThumb, StagePill } from '../components/OrderParts.jsx';
 import ListSkeleton from '../components/ListSkeleton.jsx';
@@ -121,6 +122,10 @@ export default function Orders() {
 
   const rawTab = params.get('status');
   const tab = TAB_VALUES.includes(rawTab) ? rawTab : 'active';
+  // One table's orders only (`?table=<id>`, also where a table card leads).
+  const tableId = Number(params.get('table')) || null;
+  const tables = useQuery(() => api('/api/admin/tables'), [], { interval: 30_000 });
+  const tableName = tables.data?.find((t) => t.id === tableId)?.number;
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [selectedId, setSelectedId] = useState(() => Number(params.get('order')) || null);
@@ -153,18 +158,23 @@ export default function Orders() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [orderParam]);
 
-  const setTab = (value) => {
-    setParams(value === 'active' ? {} : { status: value }, { replace: true });
+  // The tab and the table are both kept in the address; changing one leaves the other.
+  const setView = (changes) => {
+    const next = { status: tab === 'active' ? null : tab, table: tableId, ...changes };
+    setParams(Object.fromEntries(Object.entries(next).filter(([, value]) => value)), { replace: true });
     setPage(1);
   };
+  const setTab = (value) => setView({ status: value === 'active' ? null : value });
+  // The table can also change through a link, so the page number follows it.
+  useEffect(() => setPage(1), [tableId]);
 
-  const key = `${tab}|${term}|${page}`;
+  const key = `${tab}|${term}|${page}|${tableId}`;
   const q = useQuery(
-    async () => apiPage('/api/admin/orders', { query: { status: tab === 'all' ? undefined : tab, q: term, page, per_page: PER_PAGE } }),
-    [tab, term, page],
+    async () => apiPage('/api/admin/orders', { query: { status: tab === 'all' ? undefined : tab, q: term, table_id: tableId ?? undefined, page, per_page: PER_PAGE } }),
+    [tab, term, page, tableId],
     { interval: REFRESH_MS },
   );
-  const counts = useQuery(() => api('/api/admin/orders/counts'), [], { interval: 20_000 });
+  const counts = useQuery(() => api('/api/admin/orders/counts', { query: { table_id: tableId ?? undefined } }), [tableId], { interval: 20_000 });
   // Money that needs a person (paid twice, paid for a cancelled order, a refund that failed): shown on top whatever tab is open,
   // since the order may be long completed.
   const attention = useQuery(() => api('/api/admin/orders/attention'), [], { interval: 20_000 });
@@ -278,17 +288,28 @@ export default function Orders() {
         ))}
       </div>
 
-      <SearchBox
-        value={search}
-        onChange={(v) => {
-          setSearch(v);
-          setPage(1);
-        }}
-        maxLength={30}
-        placeholder="Search by table or order #"
-        label="Search orders by table or order number"
-        className="mb-3 @xl:max-w-md"
-      />
+      <div className="mb-3 flex flex-col gap-2 @xl:flex-row @xl:items-center">
+        <SearchBox
+          value={search}
+          onChange={(v) => {
+            setSearch(v);
+            setPage(1);
+          }}
+          maxLength={30}
+          placeholder="Search by table or order #"
+          label="Search orders by table or order number"
+          className="@xl:w-full @xl:max-w-md"
+        />
+        <FilterSelect label="Table" value={tableId ?? ''} onChange={(e) => setView({ table: Number(e.target.value) || null })} className="@xl:w-56">
+          <option value="">All tables</option>
+          {(tables.data ?? []).map((t) => (
+            <option key={t.id} value={t.id}>
+              Table {t.number}
+              {t.open_orders > 0 ? ` (${t.open_orders} open)` : ''}
+            </option>
+          ))}
+        </FilterSelect>
+      </div>
 
       <Tabs idBase="orders" label="Order status" tabs={tabs} value={tab} onChange={setTab} className="mb-4" />
 
@@ -317,11 +338,15 @@ export default function Orders() {
             <EmptyState
               icon={OrdersIcon}
               title={term ? 'No orders match' : emptyTitle}
-              message={term ? `Nothing found for “${term}”. Try a table number or order number.` : emptyMessage}
+              message={term ? `Nothing found for “${term}”. Try a table number or order number.` : tableId ? `Showing table ${tableName ?? ''} only.` : emptyMessage}
               action={
                 term ? (
                   <Button variant="secondary" onClick={() => setSearch('')}>
                     Clear search
+                  </Button>
+                ) : tableId ? (
+                  <Button variant="secondary" onClick={() => setView({ table: null })}>
+                    Show all tables
                   </Button>
                 ) : undefined
               }

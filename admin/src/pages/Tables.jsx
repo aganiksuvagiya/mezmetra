@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { AvailabilityBadge } from '../components/Badge.jsx';
 import { Button, IconButton } from '../components/Button.jsx';
 import { Card, PageHeader } from '../components/Card.jsx';
 import ConfirmDialog from '../components/ConfirmDialog.jsx';
 import { Alert, EmptyState, ErrorState } from '../components/EmptyState.jsx';
 import FilterSelect from '../components/FilterSelect.jsx';
-import { OrdersIcon, PencilIcon, PlusIcon, QrIcon, RefreshIcon, TableIcon, TrashIcon, UsersIcon } from '../components/icons.jsx';
+import { ChevronRightIcon, OrdersIcon, PencilIcon, PlusIcon, QrIcon, RefreshIcon, TableIcon, TrashIcon, UsersIcon } from '../components/icons.jsx';
 import ListSkeleton from '../components/ListSkeleton.jsx';
 import SearchBox from '../components/SearchBox.jsx';
 import { Skeleton } from '../components/Spinner.jsx';
@@ -29,6 +30,12 @@ const TABS = [
   ['maintenance', 'Maintenance'],
 ];
 
+/** "1 new · 2 preparing · 1 ready", naming only what the table has. */
+function orderStages(table) {
+  const preparing = table.open_orders - table.new_orders - table.ready_orders;
+  return [table.new_orders && `${table.new_orders} new`, preparing && `${preparing} preparing`, table.ready_orders && `${table.ready_orders} ready`].filter(Boolean).join(' · ');
+}
+
 export default function Tables() {
   useDocumentTitle('Tables');
   const toast = useToast();
@@ -43,7 +50,7 @@ export default function Tables() {
 
   // The whole (small, unpaginated) list is loaded once and filtered here, so the figures always describe every
   // table and typing in the search box never flashes stale or empty results. Occupancy refreshes every 30s.
-  const q = useQuery(() => apiPage('/api/admin/tables'), [], { interval: 30_000 });
+  const q = useQuery(() => apiPage('/api/admin/tables'), [], { interval: 10_000 });
   const tables = q.data?.data;
   const meta = q.data?.meta ?? {};
 
@@ -191,6 +198,26 @@ export default function Tables() {
                     <UsersIcon size={15} className="text-slate-400" />
                     {plural(t.capacity, 'seat')}
                   </p>
+                  {t.open_orders > 0 && (
+                    // What is going on at this table; pressing it lists exactly these orders.
+                    <Link
+                      to={`/orders?table=${t.id}`}
+                      aria-label={`Show the ${plural(t.open_orders, 'open order')} of table ${t.number}`}
+                      className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-brand-50 px-3 py-2.5 transition-colors hover:bg-brand-100"
+                    >
+                      <span className="min-w-0">
+                        <span className="block text-sm font-semibold text-brand-800">{plural(t.open_orders, 'order')}</span>
+                        <span className="block truncate text-xs text-slate-600">{orderStages(t)}</span>
+                      </span>
+                      <span className="flex shrink-0 items-center gap-1 text-right">
+                        <span>
+                          <span className="block text-sm font-semibold tabular-nums text-slate-900">{fmt.money(t.unpaid_total)}</span>
+                          <span className="block text-xs text-slate-600">{t.unpaid_total > 0 ? 'to collect' : 'all paid'}</span>
+                        </span>
+                        <ChevronRightIcon size={16} className="text-slate-500" />
+                      </span>
+                    </Link>
+                  )}
                   <div className="mt-3 flex items-center gap-1 border-t border-slate-100 pt-3">
                     {t.availability === 'occupied' && (
                       <Button variant="secondary" size="sm" icon={OrdersIcon} onClick={() => setBillFor(t)} aria-label={`Show the bill for table ${t.number}`}>

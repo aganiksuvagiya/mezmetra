@@ -15,6 +15,7 @@ const listSchema = z.object({
   status: z.enum(['pending', 'accepted', 'preparing', 'ready', 'completed', 'cancelled', 'active']).optional(),
   payment: z.enum(['paid', 'unpaid']).optional(),
   q: z.string().trim().max(30).optional(),
+  table_id: z.coerce.number().int().positive().optional(), // only this table's orders
   page: z.coerce.number().int().min(1).default(1),
   per_page: z.coerce.number().int().min(1).max(100).default(20),
 });
@@ -83,6 +84,10 @@ export function ordersRouter(db) {
       params.push(q.payment);
       where.push(`o.payment_status = $${params.length}`);
     }
+    if (q.table_id) {
+      params.push(q.table_id);
+      where.push(`o.table_id = $${params.length}`);
+    }
     if (q.q) {
       // Matches a table number (partial) or, when the search is all digits, that exact order number.
       params.push(`%${q.q}%`);
@@ -127,6 +132,7 @@ export function ordersRouter(db) {
 
   // How many orders are in each state, for the figures and tabs above the list. (Before /:id, which would read "counts" as an id.)
   router.get('/counts', async (req, res) => {
+    const { table_id: tableId } = parse(listSchema.pick({ table_id: true }), req.query);
     const { rows } = await db.query(
       `SELECT count(*) AS total,
               count(*) FILTER (WHERE status = 'pending') AS pending,
@@ -134,8 +140,8 @@ export function ordersRouter(db) {
               count(*) FILTER (WHERE status = 'accepted' AND ready_at IS NOT NULL) AS ready,
               count(*) FILTER (WHERE status = 'completed') AS completed,
               count(*) FILTER (WHERE status = 'cancelled') AS cancelled
-         FROM orders WHERE vendor_id = $1`,
-      [req.vendorId],
+         FROM orders WHERE vendor_id = $1 AND ($2::bigint IS NULL OR table_id = $2)`,
+      [req.vendorId, tableId ?? null],
     );
     const r = rows[0];
     const n = (v) => Number(v);

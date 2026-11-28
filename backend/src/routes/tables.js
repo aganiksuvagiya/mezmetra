@@ -35,11 +35,19 @@ const qrLink = (token) => `${config.customerAppUrl}/t/${token}`;
 // The 4 digits printed on a table's card, from a cryptographic source.
 const randomCode = () => String(randomInt(10_000)).padStart(4, '0');
 
-// A table is "occupied" while it has an order that is still pending or accepted.
+// A table is "occupied" while it has an order that is still pending or accepted. Along with each table: how many such orders it
+// has (new ones, and ones marked ready) and what it still has to pay.
 const SELECT = `
-  SELECT t.*,
-         EXISTS (SELECT 1 FROM orders o WHERE o.table_id = t.id AND o.status IN ('pending', 'accepted')) AS occupied
-    FROM dining_tables t`;
+  SELECT t.*, s.open_orders, s.new_orders, s.ready_orders, s.unpaid_paise, s.open_orders > 0 AS occupied
+    FROM dining_tables t
+    LEFT JOIN LATERAL (
+      SELECT count(*) FILTER (WHERE o.status IN ('pending', 'accepted')) AS open_orders,
+             count(*) FILTER (WHERE o.status = 'pending') AS new_orders,
+             count(*) FILTER (WHERE o.status = 'accepted' AND o.ready_at IS NOT NULL) AS ready_orders,
+             COALESCE(sum(o.total_paise) FILTER (WHERE o.payment_status = 'unpaid' AND o.status <> 'cancelled'), 0) AS unpaid_paise
+        FROM orders o
+       WHERE o.vendor_id = t.vendor_id AND o.table_id = t.id
+    ) s ON true`;
 
 export function tablesRouter(db) {
   const router = Router();
