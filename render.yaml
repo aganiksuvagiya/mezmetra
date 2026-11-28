@@ -1,7 +1,7 @@
 # Render Blueprint for the API: one long-running Node 22 process. The database is Aiven PostgreSQL and the two web
 # apps (admin, customer) are static sites on Cloudflare Pages - see README, "Deploying".
 # Values marked `sync: false` are asked for in the Render dashboard the first time; they never live in git.
-# Email for password reset (SMTP_URL, MAIL_FROM) is optional: add both later in the dashboard (Environment) when you have an SMTP account.
+# Email notices (SMTP_URL, MAIL_FROM) are optional: add both later in the dashboard (Environment) when you have an SMTP account.
 services:
   - type: web
     name: mezmitra-api
@@ -32,8 +32,6 @@ services:
       - key: APP_SECRET # 32+ random characters; use the same value as backend/.env if you also run locally against Aiven
         sync: false
       - key: SUPER_ADMIN_EMAILS # your own account's email: it gets the Platform section (all restaurants, suspend/reactivate)
-        sync: false
-      - key: ADMIN_APP_URL # https URL of the admin site (base of the reset link)
         sync: false
       - key: CORS_ORIGINS # https URLs of the admin and customer sites, comma separated
         sync: false

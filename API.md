@@ -33,7 +33,7 @@ Base URL: `/api` (the dev servers of both web apps proxy `/api` to `http://local
 
 - **Sign-in limits.** 20 failed sign-ins per address per 15 minutes (429 `RATE_LIMITED`); 10 failed tries for one account from one address per 15 minutes (429 `ACCOUNT_LOCKED`, also for the right password). After 50 failed tries for one account from all addresses together, an address gets 3 tries only (so guessing from many addresses is stopped and the owner can still sign in from another one). A password set by reset, by the platform owner or (kitchen) by the restaurant ends the lock.
 - A session that types the account's own password wrong 10 times in 15 minutes (change password, two-step set-up, payment keys) gets 429 `ACCOUNT_LOCKED`; other sessions are not affected.
-- Wrong two-step codes after a right password: 10 per account in 15 minutes, from all addresses together (429 `ACCOUNT_LOCKED`); a password reset ends it.
+- Wrong two-step codes after a right password: 10 per account in 15 minutes, from all addresses together (429 `ACCOUNT_LOCKED`); a new password set by the platform owner ends it.
 - **Two-step sign-in** (not for the kitchen login): with it on, `login` answers 400 `OTP_REQUIRED` for a right password without `otp`, and 400 `OTP_WRONG` for a wrong one. `otp` is the app's 6-digit code (each works once) or a recovery code. A password set by the platform owner switches it off.
 - **New passwords** (8 to 72 characters) are refused when well known, only digits, a run such as `abcdefgh`, a common word with a few digits, or containing the email: 400 `VALIDATION_ERROR` on the password field. On the live server the demo passwords written in `seed.js` do not sign anyone in (403).
 
@@ -221,10 +221,11 @@ and its own secrets (write-only: `razorpay_webhook_secret`, `phonepe_webhook_use
   unpaid orders and the rest for paid or cancelled ones, least recently asked first) and records the ones that arrived (`src/lib/reconcile.js`), so a
   missed webhook costs minutes, not an unpaid order. It also follows up unfinished refunds.
 
-## Password reset
+## Passwords
 
-- `POST /api/auth/forgot-password` `{ email }` -> always `200 { data: { ok: true } }` (an unknown email is not revealed). Emails a link `<ADMIN_APP_URL>/reset-password#token=...` (after `#`, so it reaches no server log); at most one email a minute per account; none for suspended accounts.
-- `POST /api/auth/reset-password` `{ token, password (8-200 chars) }` -> `200 { data: { ok: true } }`. 400 `INVALID_RESET_TOKEN` when the link is wrong, used or expired (60 minutes; only the newest link works). Signs out every session started before the change (401 "Your password was changed").
+There is no "forgot password" by email. A signed-in account changes its own password; the platform owner sets a restaurant's
+(`POST /api/platform/restaurants/:id/password`); the owner's own is set with the `reset-password` script.
+
 - `POST /api/auth/change-password` (signed in) `{ current_password, new_password (8-200 chars) }` -> `200 { data: { token, vendor } }`. The change signs out every older session, so use the new `token`. 400 `WRONG_PASSWORD` (deliberately not a 401, so the admin does not log itself out) and 400 `SAME_PASSWORD`; rate-limited like login.
 
 ## Sold-out dishes
@@ -256,5 +257,5 @@ All take `from` and `to` (`YYYY-MM-DD`, the restaurant's own days; both default 
 
 ## Rate limits
 
-Per visitor address. Shared by all instances (kept in the database): failed sign-ins 20 / 15 min; password reset and change 20 / 15 min; orders, waiter calls and cancelling 60 / min; opening payments 60 / min; asking whether a payment arrived 300 / min. In memory per instance: public reads 900 / min, webhooks 1200 / min. Behind Cloudflare or Render set `CLIENT_IP_HEADER=cf-connecting-ip` so that the visitor's own address is counted. `/api/health` asks the database at most once in 5 seconds.
+Per visitor address. Shared by all instances (kept in the database): failed sign-ins 20 / 15 min; password change 20 / 15 min; orders, waiter calls and cancelling 60 / min; opening payments 60 / min; asking whether a payment arrived 300 / min. In memory per instance: public reads 900 / min, webhooks 1200 / min. Behind Cloudflare or Render set `CLIENT_IP_HEADER=cf-connecting-ip` so that the visitor's own address is counted. `/api/health` asks the database at most once in 5 seconds.
 

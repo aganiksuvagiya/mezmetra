@@ -66,7 +66,7 @@ export function createApp({ db, rateLimits = true, mailer = createMailer() } = {
     res.json({ data: { status: 'ok', database: db.kind } });
   });
 
-  app.use('/api/auth', authRouter(db, limits, mailer));
+  app.use('/api/auth', authRouter(db, limits));
 
   const admin = Router();
   admin.use(requireAuth, requireActiveVendor(db), kitchenGuard);

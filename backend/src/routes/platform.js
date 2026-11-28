@@ -191,8 +191,6 @@ export function platformRouter(db) {
       }
       if (Object.keys(changes).length > 0) {
         await t.query(`UPDATE vendors SET name = $2, email = $3 WHERE id = $1`, [target.id, body.name, body.email]);
-        // A reset link already sent to the old address must not work any more.
-        if (changes.email) await t.query(`UPDATE password_resets SET used_at = now() WHERE vendor_id = $1 AND used_at IS NULL`, [target.id]);
         await audit(t, req, 'update', { id: target.id, name: body.name, email: body.email }, { changes });
       }
       const { rows: fresh } = await t.query(`${SELECT_RESTAURANTS} WHERE v.id = $1`, [target.id]);
@@ -301,7 +299,6 @@ export function platformRouter(db) {
         throw conflict('CANNOT_RESET_OWNER', "A platform owner's password is changed in Settings, not from here.");
       }
       await t.query(`UPDATE vendors SET password_hash = $2, password_changed_at = $3 WHERE id = $1`, [target.id, hash, new Date()]);
-      await t.query(`UPDATE password_resets SET used_at = now() WHERE vendor_id = $1 AND used_at IS NULL`, [target.id]);
       // The way back in for a restaurant that lost its phone: a new password from the owner also switches two-step sign-in off.
       await clearSecondStep(t, target.id);
       await audit(t, req, 'set_password', target);

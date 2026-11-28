@@ -83,8 +83,7 @@ All SQL is plain PostgreSQL 14+, so moving to another provider later (Supabase, 
 | `CORS_ORIGINS` | Comma-separated browser origins allowed to call the API (your admin and customer URLs). |
 | `CUSTOMER_APP_URL` | Public URL of the customer app. It is the base of every table QR link. |
 | `SUPER_ADMIN_EMAILS` | Emails (comma separated) of the platform owner's account(s). They get the **Owner console** (`/owner`, linked from the sidebar): every restaurant with its numbers, and a switch to suspend or reactivate it. Empty = nobody has access. |
-| `SMTP_URL`, `MAIL_FROM` | Email for password reset. `SMTP_URL` is any provider's SMTP address, e.g. `smtps://user:app-password@smtp.gmail.com:465` (Gmail needs an *app password*). Empty = no email is sent; in development the email is printed in the API console instead. |
-| `ADMIN_APP_URL` | Public URL of the admin site (default `http://localhost:5180`): the base of the link inside the reset email. |
+| `SMTP_URL`, `MAIL_FROM` | Email notices (a change of payment keys). `SMTP_URL` is any provider's SMTP address, e.g. `smtps://user:app-password@smtp.gmail.com:465` (Gmail needs an *app password*). Empty = no email is sent; in development the email is printed in the API console instead. |
 | `PAYMENT_METHODS` | Ways of paying the product offers: any of `cash`, `razorpay`, `phonepe`, comma separated. **Default: all three.** Restaurants can only switch on what is listed here. |
 | `API_PUBLIC_URL` | Optional, e.g. `https://your-api.onrender.com`: the base of the payment webhook address shown to restaurants. Empty = read from the request (fine behind Render's proxy). |
 | `PHONEPE_API_BASE` | Optional. Leave empty: PhonePe's own live servers are used. Tests point it at a fake. |
@@ -97,13 +96,11 @@ Web apps: set `VITE_API_URL` (build time) to the API's public URL when they are 
 policy also holds when both sites are built from the repository root and only the root `vercel.json` is read. If the API moves, update
 `admin/vercel.json` and `admin/public/_headers` too (the customer's report-only policy names it as well).
 
-## Password reset, sold-out dishes, reports
+## Passwords, sold-out dishes, reports
 
-- **Forgot password:** *Sign in -> Forgot password?* emails a one-time link (valid 60 minutes, newest link only, at most one email a minute
-  per account). The answer is the same whether or not the email has an account. Choosing a new password signs out sessions started
-  before it. Needs `SMTP_URL` / `MAIL_FROM` / `ADMIN_APP_URL`; without SMTP the link is printed in the API console (development only).
 - **Change password:** *Settings -> Password* (current password, new password twice, with a strength hint). Other devices are signed out; this one continues.
-- **Locked out (no email set up):** passwords are stored as one-way bcrypt hashes, so an old one can never be read back. Set a new one
+- **Forgotten password:** there is no reset by email. For a restaurant, the platform owner sets a new one in *Owner console -> the restaurant
+  -> Set password*. For the owner's own account: passwords are stored as one-way bcrypt hashes, so an old one can never be read back. Set a new one
   on the database `backend/.env` points to (Aiven when `DATABASE_URL` is set): `NEW_PASSWORD='a-new-password' npm run reset-password -w backend -- you@example.com`.
   It prints which database it is talking to, refuses weak passwords, signs out the account's old sessions, and never prints the password. Add `DISABLE_2FA=true` when the phone with the authenticator app is lost.
 - **Two-step sign-in:** *Settings -> Two-step sign-in*: scan the QR code with any authenticator app and keep the recovery codes. Recommended for the platform owner's account.

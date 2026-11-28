@@ -966,109 +966,12 @@ describe('changing your own password', () => {
   });
 });
 
-describe('password reset by email', () => {
-  const EMAIL = 'forgetful@example.test';
-  const OLD = 'the-old-password-1';
-  const NEW = 'a-brand-new-password-2';
-  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-  // The token rides after '#', which browsers do not send to the web host.
-  const tokenFrom = (mail) => new URLSearchParams(new URL(mail.text.match(/https?:\/\/\S+/)[0]).hash.slice(1)).get('token');
-  let oldSession;
-  let vendorId;
-
-  before(async () => {
-    const su = await signupAccount({ name: 'Forgetful Cafe', email: EMAIL, password: OLD });
-    oldSession = su.body.data.token;
-    vendorId = su.body.data.vendor.id;
-  });
-
-  it('answers the same for unknown and known emails, and only mails real accounts', async () => {
-    const before = sentMail.length;
-    const unknown = await api('POST', '/api/auth/forgot-password', { body: { email: 'nobody@example.test' } });
-    assert.equal(unknown.status, 200);
-    assert.deepEqual(unknown.body, { data: { ok: true } });
-    assert.equal(sentMail.length, before, 'no email for an unknown address');
-
-    const known = await api('POST', '/api/auth/forgot-password', { body: { email: EMAIL.toUpperCase() } });
-    assert.equal(known.status, 200);
-    assert.deepEqual(known.body, unknown.body, 'identical answer: the form cannot be used to find accounts');
-    assert.equal(sentMail.length, before + 1);
-    const mail = sentMail.at(-1);
-    assert.equal(mail.to, EMAIL);
-    assert.match(mail.subject, /Reset your MezMitra password/);
-    assert.ok(mail.text.includes(`${config.adminAppUrl}/reset-password#token=`));
-    assert.ok(mail.html.includes('/reset-password#token='));
-    assert.equal((await api('POST', '/api/auth/forgot-password', { body: { email: 'not an email' } })).status, 400);
-
-    const again = await api('POST', '/api/auth/forgot-password', { body: { email: EMAIL } });
-    assert.equal(again.status, 200);
-    assert.equal(sentMail.length, before + 1, 'at most one email a minute per account');
-  });
-
-  it('stores only a hash of the token', async () => {
-    const token = tokenFrom(sentMail.at(-1));
-    const { rows } = await db.query(`SELECT token_hash FROM password_resets WHERE vendor_id = $1`, [vendorId]);
-    assert.equal(rows.length, 1);
-    assert.ok(!rows[0].token_hash.includes(token));
-    assert.match(rows[0].token_hash, /^[a-f0-9]{64}$/);
-  });
-
-  it('rejects bad tokens and weak passwords without using the token up', async () => {
-    const token = tokenFrom(sentMail.at(-1));
-    const wrong = await api('POST', '/api/auth/reset-password', { body: { token: 'x'.repeat(43), password: NEW } });
-    assert.equal(wrong.status, 400);
-    assert.equal(wrong.body.error.code, 'INVALID_RESET_TOKEN');
-    assert.equal((await api('POST', '/api/auth/reset-password', { body: { token: 'short', password: NEW } })).status, 400);
-    assert.equal((await api('POST', '/api/auth/reset-password', { body: { token, password: 'short' } })).status, 400);
-    assert.equal((await api('POST', '/api/auth/login', { body: { email: EMAIL, password: OLD } })).status, 200, 'the old password still works');
-  });
-
-  it('refuses an expired link', async () => {
-    const token = tokenFrom(sentMail.at(-1));
-    await db.query(`UPDATE password_resets SET expires_at = now() - interval '1 minute' WHERE vendor_id = $1`, [vendorId]);
-    const r = await api('POST', '/api/auth/reset-password', { body: { token, password: NEW } });
-    assert.equal(r.status, 400);
-    assert.equal(r.body.error.code, 'INVALID_RESET_TOKEN');
-    // A fresh request (after the one-minute pause) gets a working link again.
-    await db.query(`UPDATE password_resets SET created_at = now() - interval '2 minutes' WHERE vendor_id = $1`, [vendorId]);
-    assert.equal((await api('POST', '/api/auth/forgot-password', { body: { email: EMAIL } })).status, 200);
-  });
-
-  it('sets the new password once, signs out old sessions, and the link cannot be reused', async () => {
-    const token = tokenFrom(sentMail.at(-1));
-    await wait(1100); // token times are whole seconds: make sure the old session is clearly older than the change
-    const ok = await api('POST', '/api/auth/reset-password', { body: { token, password: NEW } });
-    assert.equal(ok.status, 200);
-    assert.equal((await api('POST', '/api/auth/login', { body: { email: EMAIL, password: OLD } })).status, 401);
-    const login = await api('POST', '/api/auth/login', { body: { email: EMAIL, password: NEW } });
-    assert.equal(login.status, 200);
-    assert.equal((await api('GET', '/api/auth/me', { token: login.body.data.token })).status, 200, 'a session started after the change works');
-
-    const stale = await api('GET', '/api/auth/me', { token: oldSession });
-    assert.equal(stale.status, 401, 'a session from before the change is signed out');
-    assert.match(stale.body.error.message, /password was changed/);
-
-    const reuse = await api('POST', '/api/auth/reset-password', { body: { token, password: 'yet-another-password-3' } });
-    assert.equal(reuse.status, 400);
-    assert.equal((await api('POST', '/api/auth/login', { body: { email: EMAIL, password: NEW } })).status, 200, 'unchanged by the failed reuse');
-  });
-
-  it('only the newest link works, and suspended accounts get no email', async () => {
-    await db.query(`UPDATE password_resets SET created_at = now() - interval '2 minutes' WHERE vendor_id = $1`, [vendorId]);
-    await api('POST', '/api/auth/forgot-password', { body: { email: EMAIL } });
-    const first = tokenFrom(sentMail.at(-1));
-    await db.query(`UPDATE password_resets SET created_at = now() - interval '2 minutes' WHERE vendor_id = $1`, [vendorId]);
-    await api('POST', '/api/auth/forgot-password', { body: { email: EMAIL } });
-    const second = tokenFrom(sentMail.at(-1));
-    assert.notEqual(first, second);
-    assert.equal((await api('POST', '/api/auth/reset-password', { body: { token: first, password: NEW + 'x' } })).status, 400, 'older link is void');
-    assert.equal((await api('POST', '/api/auth/reset-password', { body: { token: second, password: NEW + 'x' } })).status, 200);
-
-    await db.query(`UPDATE vendors SET suspended_at = now() WHERE id = $1`, [vendorId]);
-    const count = sentMail.length;
-    assert.equal((await api('POST', '/api/auth/forgot-password', { body: { email: EMAIL } })).status, 200);
-    assert.equal(sentMail.length, count);
-    await db.query(`UPDATE vendors SET suspended_at = NULL WHERE id = $1`, [vendorId]);
+describe('forgotten passwords', () => {
+  it('has no reset by email: the addresses are gone', async () => {
+    for (const path of ['/api/auth/forgot-password', '/api/auth/reset-password']) {
+      const r = await api('POST', path, { body: { email: 'anyone@example.test', token: 'x'.repeat(43), password: 'a-long-enough-password' } });
+      assert.equal(r.status, 404, path);
+    }
   });
 });
 
@@ -3912,14 +3815,6 @@ describe('account protection: locks, password rules, sign-out, two-step sign-in'
     const user = await make(email);
     for (let i = 0; i < 11; i += 1) await login({ email, password: 'wrong-guess-1' });
     assert.equal((await login({ email, password: PASSWORD })).status, 429);
-    sentMail.length = 0;
-    await api('POST', '/api/auth/forgot-password', { body: { email } });
-    const token = sentMail[0].text.match(/#token=([A-Za-z0-9_-]+)/)[1];
-    assert.equal((await api('POST', '/api/auth/reset-password', { body: { token, password: 'a-fresh-long-password' } })).status, 200);
-    await db.query(`DELETE FROM rate_limits WHERE key LIKE 'login:%'`);
-    assert.equal((await login({ email, password: 'a-fresh-long-password' })).status, 200);
-
-    for (let i = 0; i < 11; i += 1) await login({ email, password: 'wrong-guess-1' });
     assert.equal((await api('POST', `/api/platform/restaurants/${user.vendor.id}/password`, { token: ownerToken, body: { password: 'set-by-the-owner-today' } })).status, 200);
     await db.query(`DELETE FROM rate_limits WHERE key LIKE 'login:%'`);
     assert.equal((await login({ email, password: 'set-by-the-owner-today' })).status, 200);
@@ -3979,11 +3874,10 @@ describe('account protection: locks, password rules, sign-out, two-step sign-in'
     try {
       for (let i = 1; i <= 10; i += 1) assert.equal((await from(`198.51.100.${i}`, 'AAAAA-AAAAA')).body.error.code, 'OTP_WRONG');
       assert.equal((await from('203.0.113.9', enabled.recovery_codes[0])).body.error.code, 'ACCOUNT_LOCKED');
-      sentMail.length = 0;
-      await api('POST', '/api/auth/forgot-password', { body: { email } });
-      await api('POST', '/api/auth/reset-password', { body: { token: sentMail[0].text.match(/#token=([A-Za-z0-9_-]+)/)[1], password: 'a-fresh-long-password' } });
+      // A new password from the platform owner ends the lock (and switches two-step sign-in off).
+      assert.equal((await api('POST', `/api/platform/restaurants/${user.vendor.id}/password`, { token: ownerToken, body: { password: 'a-fresh-long-password' } })).status, 200);
       await db.query(`DELETE FROM rate_limits WHERE key LIKE 'login:%'`);
-      assert.equal((await login({ email, password: 'a-fresh-long-password', otp: enabled.recovery_codes[0] }, { 'CF-Connecting-IP': '203.0.113.9' })).status, 200);
+      assert.equal((await login({ email, password: 'a-fresh-long-password' }, { 'CF-Connecting-IP': '203.0.113.9' })).status, 200);
     } finally {
       config.clientIpHeader = '';
     }
@@ -4177,15 +4071,6 @@ describe('account protection: locks, password rules, sign-out, two-step sign-in'
     assert.equal((await api('POST', '/api/auth/login', { body: { email: 'k.lost@example.test', password: PASSWORD } })).status, 200, 'the kitchen signs in as before');
     assert.equal((await api('POST', `/api/platform/restaurants/${user.vendor.id}/password`, { token: ownerToken, body: { password: 'a-fresh-password-77' } })).status, 200);
     assert.equal((await api('POST', '/api/auth/login', { body: { email: 'lost.phone@example.test', password: 'a-fresh-password-77' } })).status, 200);
-  });
-
-  it('voids a reset link once the owner has changed the login email', async () => {
-    const user = await make('old.address@example.test');
-    await api('POST', '/api/auth/forgot-password', { body: { email: 'old.address@example.test' } });
-    const token = new URLSearchParams(new URL(sentMail.at(-1).text.match(/https?:\/\/\S+/)[0]).hash.slice(1)).get('token');
-    assert.equal((await api('POST', `/api/platform/restaurants/${user.vendor.id}/profile`, { token: ownerToken, body: { name: 'Secure Cafe', email: 'new.address@example.test' } })).status, 200);
-    const r = await api('POST', '/api/auth/reset-password', { body: { token, password: 'a-fresh-password-88' } });
-    assert.equal(r.body.error.code, 'INVALID_RESET_TOKEN');
   });
 
   it('does not tell a restaurant which addresses have an account', async () => {

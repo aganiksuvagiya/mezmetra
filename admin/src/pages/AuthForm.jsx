@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import { splitFieldErrors } from '../lib/api.js';
 import { useAction, useDocumentTitle } from '../lib/hooks.js';
@@ -124,11 +124,6 @@ export default function AuthForm() {
             required
           />
         )}
-        <p className="-mt-2 text-right text-sm">
-          <Link to="/forgot-password" className="font-medium text-brand-700 underline-offset-2 hover:underline">
-            Forgot password?
-          </Link>
-        </p>
         <Button type="submit" size="lg" busy={busy} className="w-full">
           {busy ? 'Signing in…' : 'Sign in'}
         </Button>

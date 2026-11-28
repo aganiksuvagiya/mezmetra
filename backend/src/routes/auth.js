@@ -1,13 +1,11 @@
 import express, { Router } from 'express';
 import bcrypt from 'bcryptjs';
-import { createHash, randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { config } from '../config.js';
 import { record } from '../lib/audit.js';
 import { forbidden, HttpError, notFound, parse, suspended, unauthorized } from '../lib/errors.js';
 import { assertStrongPassword, checkOwnPassword, hashPassword, PUBLIC_PASSWORDS } from '../lib/passwords.js';
-import { clientIp, forget, forgetAll, guardedTry } from '../lib/rateLimit.js';
-import { passwordResetEmail } from '../lib/mailer.js';
+import { clientIp, forget, guardedTry } from '../lib/rateLimit.js';
 import { vendorOut } from '../lib/serialize.js';
 import { detectImageMime, IMAGE_TYPES } from '../lib/image.js';
 import { requireActiveVendor, requireAuth, signToken } from '../middleware/auth.js';
@@ -31,21 +29,12 @@ const LOCK_WINDOW_MS = 15 * 60_000;
 const LOCK_AFTER_FROM_ONE_ADDRESS = 10;
 const LOCK_AFTER_IN_ALL = 50;
 
-const forgotSchema = z.object({ email });
-const resetSchema = z.object({
-  token: z.string().trim().min(20, 'This reset link is not valid').max(200),
-  password: z.string().min(8, 'Use at least 8 characters').max(200),
-});
-
 const changePasswordSchema = z.object({
   current_password: z.string().min(1, 'Enter your current password').max(200),
   new_password: z.string().min(8, 'Use at least 8 characters').max(200),
 });
 
-// Only the hash of a reset token is stored.
-const hashToken = (token) => createHash('sha256').update(token).digest('hex');
-
-export function authRouter(db, limits, mailer) {
+export function authRouter(db, limits) {
   const { loginLimiter, accountLimiter, guards } = limits;
   const router = Router();
 
@@ -59,7 +48,7 @@ export function authRouter(db, limits, mailer) {
       : null;
     if (counted?.locked) {
       await record(db, 'auth.locked', { actor: body.email, ip: clientIp(req) });
-      throw new HttpError(429, 'ACCOUNT_LOCKED', 'Too many tries for this account. Wait 15 minutes, or use "Forgot password".');
+      throw new HttpError(429, 'ACCOUNT_LOCKED', 'Too many tries for this account. Wait 15 minutes, then try again.');
     }
     const { rows } = await db.query(`SELECT * FROM vendors WHERE lower(email) = $1`, [body.email]);
     let vendor = rows[0];
@@ -80,7 +69,7 @@ export function authRouter(db, limits, mailer) {
     if (vendor.suspended_at) throw suspended(vendor.suspended_reason);
     if (config.refusePublicPasswords && PUBLIC_PASSWORDS.has(body.password)) {
       await failed('public_password');
-      throw forbidden('This password is written in the program\'s public source code, so it cannot be used. Choose a new one with "Forgot password", or ask the platform owner.');
+      throw forbidden('This password is written in the program\'s public source code, so it cannot be used. Ask the platform owner to set a new one.');
     }
     if (!staff && vendor.totp_enabled_at) {
       if (!body.otp) {
@@ -119,58 +108,6 @@ export function authRouter(db, limits, mailer) {
   router.use('/2fa', requireAuth, requireActiveVendor(db), twoFactorRouter(db, limits));
 
   // Always answers the same way, so the form cannot be used to find out which emails have an account.
-  router.post('/forgot-password', accountLimiter, async (req, res) => {
-    const body = parse(forgotSchema, req.body);
-    const { rows } = await db.query(`SELECT id, name, email, suspended_at FROM vendors WHERE lower(email) = $1`, [body.email]);
-    const vendor = rows[0];
-    if (vendor && !vendor.suspended_at) {
-      // At most one email a minute per account.
-      const recent = await db.query(`SELECT 1 FROM password_resets WHERE vendor_id = $1 AND created_at > now() - interval '60 seconds'`, [vendor.id]);
-      if (recent.rowCount === 0) {
-        const token = randomBytes(32).toString('base64url');
-        await db.tx(async (t) => {
-          await t.query(`DELETE FROM password_resets WHERE expires_at < now() - interval '7 days'`);
-          await t.query(`UPDATE password_resets SET used_at = now() WHERE vendor_id = $1 AND used_at IS NULL`, [vendor.id]);
-          await t.query(`INSERT INTO password_resets (vendor_id, token_hash, expires_at) VALUES ($1, $2, now() + make_interval(mins => $3::int))`, [
-            vendor.id,
-            hashToken(token),
-            config.passwordResetMinutes,
-          ]);
-        });
-        // After '#', which browsers never send to a server: the token stays out of the web host's logs.
-        const link = `${config.adminAppUrl}/reset-password#token=${token}`;
-        // Not awaited: the reply must not depend on (or reveal) whether an email went out.
-        Promise.resolve(mailer.send(passwordResetEmail({ to: vendor.email, name: vendor.name, link, minutes: config.passwordResetMinutes }))).catch((err) =>
-          console.error('[mail] could not send the password reset email:', err.message),
-        );
-      }
-    }
-    res.json({ data: { ok: true } });
-  });
-
-  router.post('/reset-password', accountLimiter, async (req, res) => {
-    const body = parse(resetSchema, req.body);
-    assertStrongPassword(body.password);
-    const hash = await hashPassword(body.password);
-    const vendorId = await db.tx(async (t) => {
-      const { rows } = await t.query(
-        `SELECT id, vendor_id FROM password_resets WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now() FOR UPDATE`,
-        [hashToken(body.token)],
-      );
-      const reset = rows[0];
-      if (!reset) throw new HttpError(400, 'INVALID_RESET_TOKEN', 'This reset link is invalid or has expired. Please request a new one.');
-      await record(t, 'auth.password_reset', { vendorId: reset.vendor_id, ip: clientIp(req) });
-      await t.query(`UPDATE vendors SET password_hash = $2, password_changed_at = now() WHERE id = $1`, [reset.vendor_id, hash]);
-      await t.query(`UPDATE password_resets SET used_at = now() WHERE vendor_id = $1 AND used_at IS NULL`, [reset.vendor_id]);
-      return reset.vendor_id;
-    });
-    // "Forgot password" is the way back into a locked account.
-    const { rows } = await db.query(`SELECT lower(email) AS email FROM vendors WHERE id = $1`, [vendorId]);
-    if (rows[0]) await forgetAll(db, `signin:${rows[0].email}`);
-    await forgetAll(db, `otp:${vendorId}`);
-    res.json({ data: { ok: true } });
-  });
-
   router.get('/me', requireAuth, requireActiveVendor(db), async (req, res) => {
     const { rows } = await db.query(`SELECT * FROM vendors WHERE id = $1`, [req.vendorId]);
     if (!rows[0]) throw unauthorized('Account no longer exists');
@@ -199,7 +136,6 @@ export function authRouter(db, limits, mailer) {
     const changedAt = new Date();
     const updated = await db.tx(async (t) => {
       const r = await t.query(`UPDATE vendors SET password_hash = $2, password_changed_at = $3 WHERE id = $1 RETURNING *`, [vendor.id, hash, changedAt]);
-      await t.query(`UPDATE password_resets SET used_at = now() WHERE vendor_id = $1 AND used_at IS NULL`, [vendor.id]);
       await record(t, 'auth.password_changed', { vendorId: vendor.id, actor: vendor.email, ip: clientIp(req) });
       return r.rows[0];
     });

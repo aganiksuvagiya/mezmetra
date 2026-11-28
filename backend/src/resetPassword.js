@@ -7,7 +7,8 @@ import { clearSecondStep } from './routes/twoFactor.js';
 //
 // Sets a new password for one restaurant account on whatever database backend/.env points to (DATABASE_URL, e.g. Aiven;
 // empty = the local PGlite database). Passwords are stored as one-way bcrypt hashes, so an old password can never be read
-// back; this is the way to get back into an account when "Forgot password" email is not set up.
+// back; this is the way to get back into an account whose password is lost (the owner's own; a restaurant's can also be set in the
+// Owner console).
 // The new password comes from the NEW_PASSWORD environment variable so it never ends up in the command's arguments or in git.
 
 const email = (process.argv[2] ?? '').trim();
@@ -40,9 +41,8 @@ try {
   const vendor = found.rows[0];
   const hash = await hashPassword(password);
   await db.tx(async (t) => {
-    // password_changed_at makes every login token issued before now stop working, like the "Forgot password" flow does.
+    // password_changed_at makes every login token issued before now stop working.
     await t.query(`UPDATE vendors SET password_hash = $2, password_changed_at = now() WHERE id = $1`, [vendor.id, hash]);
-    await t.query(`UPDATE password_resets SET used_at = now() WHERE vendor_id = $1 AND used_at IS NULL`, [vendor.id]);
     // For a lost phone: DISABLE_2FA=true also switches two-step sign-in off.
     if (process.env.DISABLE_2FA === 'true') await clearSecondStep(t, vendor.id);
   });

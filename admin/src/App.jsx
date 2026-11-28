@@ -9,13 +9,11 @@ import { AuthProvider, useAuth } from './context/AuthContext.jsx';
 import { useDocumentTitle } from './lib/hooks.js';
 import Categories from './pages/Categories.jsx';
 import Dashboard from './pages/Dashboard.jsx';
-import ForgotPassword from './pages/ForgotPassword.jsx';
 import Items from './pages/Items.jsx';
 import Kitchen from './pages/Kitchen.jsx';
 import Login from './pages/Login.jsx';
 import Orders from './pages/Orders.jsx';
 import Payments from './pages/Payments.jsx';
-import ResetPassword from './pages/ResetPassword.jsx';
 import Activity from './pages/owner/Activity.jsx';
 import RestaurantDetail from './pages/owner/RestaurantDetail.jsx';
 import Restaurants from './pages/owner/Restaurants.jsx';
@@ -106,8 +104,6 @@ export default function App() {
             <Route path="/login" element={<GuestOnly><Login /></GuestOnly>} />
             {/* There is no public sign-up any more; an old link or bookmark lands on the sign-in page. */}
             <Route path="/signup" element={<Navigate to="/login" replace />} />
-            <Route path="/forgot-password" element={<GuestOnly><ForgotPassword /></GuestOnly>} />
-            <Route path="/reset-password" element={<GuestOnly><ResetPassword /></GuestOnly>} />
             {/* The owner console: separate from a restaurant's admin (own layout); only the platform owner gets in. */}
             <Route
               path="owner"

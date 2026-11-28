@@ -98,12 +98,9 @@ export const config = {
   paymentMethods: paymentMethods(env.PAYMENT_METHODS),
   // A Set of lower-case emails (read at request time, so tests can change it).
   superAdminEmails: emailList(env.SUPER_ADMIN_EMAILS),
-  // Email (password reset). Without SMTP_URL no email is sent. Example: smtps://user:app-password@smtp.gmail.com:465
+  // Email notices (a change of payment keys). Without SMTP_URL no email is sent. Example: smtps://user:app-password@smtp.gmail.com:465
   smtpUrl: env.SMTP_URL || '',
   mailFrom: env.MAIL_FROM || 'MezMitra <no-reply@localhost>',
-  // Where the admin web app lives: the base of the link in the password reset email.
-  adminAppUrl: (env.ADMIN_APP_URL || 'http://localhost:5180').replace(/\/+$/, ''),
-  passwordResetMinutes: Number(env.PASSWORD_RESET_MINUTES || 60),
   // Comma separated list of browser origins allowed to call the API.
   corsOrigins: (env.CORS_ORIGINS || 'http://localhost:5180,http://localhost:5174')
     .split(',')
