@@ -2,13 +2,49 @@
 
 export const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
+const PAPER_KEY = 'mezmitra_receipt_paper';
+export const PAPER_WIDTHS = [80, 58]; // the two common receipt rolls, in millimetres
+
+export function readPaperWidth() {
+  try {
+    return localStorage.getItem(PAPER_KEY) === '58' ? 58 : 80;
+  } catch {
+    return 80;
+  }
+}
+
+export function writePaperWidth(width) {
+  try {
+    localStorage.setItem(PAPER_KEY, String(width));
+  } catch {
+    /* private mode: the choice just lasts until the page is closed */
+  }
+}
+
+/**
+ * Makes the printed page only as long as what is on it, so a short slip does not come out on a long, mostly empty sheet. Each
+ * <article> is a page of its own (the longest decides the length); without any, the whole body is the page.
+ */
+export function fitPage(page, width) {
+  const parts = [...page.querySelectorAll('article')];
+  const height = Math.max(...(parts.length ? parts : [page.body]).map((part) => part.getBoundingClientRect().height));
+  if (!(height > 0)) return null; // nothing measured: leave the paper to the print window
+  const length = Math.ceil((height * 25.4) / 96) + 2; // CSS pixels to millimetres, with a hair to spare
+  const style = page.createElement('style');
+  style.textContent = `@page { size: ${width}mm ${length}mm; margin: 0; }`;
+  page.head.appendChild(style);
+  return length;
+}
+
 /** Opens the device's print window for a complete HTML page, written into a hidden frame so the screen stays as it is. */
 export function printPage(html, title) {
   if (typeof document === 'undefined') return false;
+  const width = readPaperWidth();
   const frame = document.createElement('iframe');
   frame.title = title;
   frame.setAttribute('aria-hidden', 'true');
-  frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+  // Off the screen, but as wide as the paper, so the text is laid out (and can be measured) the way it will print.
+  frame.style.cssText = `position:fixed;left:-10000px;top:0;width:${width}mm;height:10px;border:0`;
   document.body.appendChild(frame);
   const page = frame.contentDocument;
   page.open();
@@ -17,6 +53,7 @@ export function printPage(html, title) {
   const view = frame.contentWindow;
   view.addEventListener('afterprint', () => setTimeout(() => frame.remove(), 1000), { once: true });
   setTimeout(() => {
+    fitPage(page, width);
     view.focus();
     view.print();
   }, 150);

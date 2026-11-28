@@ -6,6 +6,7 @@ import { Select, SwitchField } from './Field.jsx';
 import { useLiveOrders } from '../context/LiveOrdersContext.jsx';
 import { readVoicePrefs, speakSample, speechSupported, VOICE_LANGS, VOICE_SPEEDS, voicesFor, writeVoicePrefs } from '../lib/orderAlert.js';
 import { readAutoSlip, writeAutoSlip } from '../lib/orderSlip.js';
+import { PAPER_WIDTHS, readPaperWidth, writePaperWidth } from '../lib/print.js';
 
 /** Voices arrive a moment after the page opens (browsers announce them with an event), so re-read the list when they do. */
 function useVoicesLoaded() {
@@ -25,6 +26,7 @@ export default function AlertSettingsCard() {
   const { sound } = useLiveOrders();
   const [prefs, setPrefs] = useState(readVoicePrefs);
   const [autoSlip, setAutoSlip] = useState(readAutoSlip);
+  const [paper, setPaper] = useState(readPaperWidth);
   useVoicesLoaded();
   const change = (patch) => setPrefs(writeVoicePrefs(patch));
 
@@ -55,6 +57,23 @@ export default function AlertSettingsCard() {
             setAutoSlip(on);
           }}
         />
+
+        <Select
+          label="Receipt paper width"
+          value={String(paper)}
+          onChange={(e) => {
+            writePaperWidth(Number(e.target.value));
+            setPaper(Number(e.target.value));
+          }}
+          hint="For the order slip and the printed bill, on this device."
+          wrapperClassName="max-w-48"
+        >
+          {PAPER_WIDTHS.map((width) => (
+            <option key={width} value={width}>
+              {width} mm
+            </option>
+          ))}
+        </Select>
 
         <SwitchField
           label="Read new orders out loud"

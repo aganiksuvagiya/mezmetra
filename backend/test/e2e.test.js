@@ -4936,3 +4936,20 @@ describe('orders by table', () => {
     assert.equal((await api('GET', '/api/admin/orders?table_id=abc', { token: a.token })).status, 400);
   });
 });
+
+describe('the length of the printed paper', () => {
+  it('is as long as the longest slip, in millimetres', async () => {
+    const { fitPage } = await import('../../admin/src/lib/print.js');
+    const added = [];
+    const page = (heights, body = 0) => ({
+      querySelectorAll: () => heights.map((height) => ({ getBoundingClientRect: () => ({ height }) })),
+      body: { getBoundingClientRect: () => ({ height: body }) },
+      createElement: () => ({}),
+      head: { appendChild: (style) => added.push(style.textContent) },
+    });
+    assert.equal(fitPage(page([192, 384]), 80), 104); // 384 px = 101.6 mm
+    assert.equal(fitPage(page([], 96), 58), 28);
+    assert.equal(fitPage(page([], 0), 80), null);
+    assert.deepEqual(added, ['@page { size: 80mm 104mm; margin: 0; }', '@page { size: 58mm 28mm; margin: 0; }']);
+  });
+});

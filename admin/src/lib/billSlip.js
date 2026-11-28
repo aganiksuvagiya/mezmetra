@@ -76,7 +76,7 @@ export function billDocument(bill, vendor = {}) {
   return `<!doctype html><html><head><meta charset="utf-8"><title>Bill ${escapeHtml(bill.numbers.join(', '))}</title><style>
 @page { margin: 0; }
 * { box-sizing: border-box; margin: 0; padding: 0; }
-body { width: 100%; max-width: 76mm; padding: 3mm 3mm 8mm; color: #000; background: #fff; font: 12px/1.4 ui-monospace, Menlo, Consolas, "Courier New", monospace; overflow-wrap: anywhere; }
+body { width: 100%; max-width: 76mm; margin: 0 auto; padding: 3mm 3mm 8mm; color: #000; background: #fff; font: 12px/1.4 ui-monospace, Menlo, Consolas, "Courier New", monospace; overflow-wrap: anywhere; }
 header { text-align: center; }
 h1 { font-size: 15px; line-height: 1.3; }
 h2 { font-size: 13px; font-weight: 600; }

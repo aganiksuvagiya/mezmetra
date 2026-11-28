@@ -50,8 +50,8 @@ export function orderSlipDocument(orders, { restaurant = '', timeZone = 'Asia/Ko
   return `<!doctype html><html><head><meta charset="utf-8"><title>Order slip</title><style>
 @page { margin: 0; }
 * { box-sizing: border-box; margin: 0; padding: 0; }
-body { width: 100%; max-width: 76mm; padding: 3mm; color: #000; background: #fff; font: 13px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow-wrap: anywhere; }
-article { padding-bottom: 8mm; }
+body { width: 100%; max-width: 76mm; margin: 0 auto; color: #000; background: #fff; font: 13px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow-wrap: anywhere; }
+article { padding: 3mm 3mm 8mm; }
 article + article { break-before: page; page-break-before: always; }
 h1 { font-size: 17px; text-align: center; }
 h2 { margin: 1mm 0 2mm; font-size: 12px; letter-spacing: 2px; text-align: center; }
