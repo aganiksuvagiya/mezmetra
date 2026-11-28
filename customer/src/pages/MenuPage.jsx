@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { DIET_LABELS } from '../components/DietMark';
 import { DishList, PickCard } from '../components/DishCard';
 import EmptyState from '../components/EmptyState';
 import { Button } from '../components/Button';
 import { ChevronRightIcon, CloseIcon, MenuBookIcon, SearchIcon } from '../components/Icons';
+import CategoryBar from '../components/CategoryBar';
+import { prefersReducedMotion } from '../lib/motion';
 import ItemSheet from '../components/ItemSheet';
 import RecentOrders from '../components/RecentOrders';
 import VendorMark from '../components/VendorMark';
@@ -27,7 +29,6 @@ const ORDER_STATUS_TEXT = {
 // Height of the sticky category bar (plus a little air): where a section "starts" when it counts as the current one.
 const NAV_OFFSET = 96;
 
-const prefersReducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
 
 /** A category's heading, in the style of the restaurant's design (printed-menu rules, small caps, or a big title). */
 function SectionTitle({ id, name, count, description }) {
@@ -72,7 +73,8 @@ export default function MenuPage() {
   const [openItem, setOpenItem] = useState(null);
   const [query, setQuery] = useState('');
   const [activeId, setActiveId] = useState(null);
-  const chipScroller = useRef(null);
+  // While the page is travelling to a section the diner picked, the highlight goes straight there instead of hopping through the ones passed.
+  const travelling = useRef(null);
   usePageTitle(`Menu - ${menu.vendor.name}`);
   const design = useDesign();
 
@@ -132,6 +134,12 @@ export default function MenuPage() {
     [items, q, searching],
   );
 
+  const arrived = useCallback(() => {
+    clearTimeout(travelling.current?.timer);
+    travelling.current = null;
+  }, []);
+  useEffect(() => arrived, [arrived]);
+
   // Scroll-spy: highlight the chip of the section that is currently under the sticky bar.
   useEffect(() => {
     if (searching || chips.length === 0) return undefined;
@@ -145,6 +153,10 @@ export default function MenuPage() {
         if (el && el.getBoundingClientRect().top <= NAV_OFFSET) current = id;
       }
       if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) current = ids[ids.length - 1];
+      if (travelling.current) {
+        if (current !== travelling.current.id) return;
+        arrived();
+      }
       setActiveId(current);
     };
     const onScroll = () => {
@@ -153,26 +165,25 @@ export default function MenuPage() {
     update();
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('resize', onScroll);
+    // The diner takes over the scrolling: follow the page again.
+    window.addEventListener('touchstart', arrived, { passive: true });
+    window.addEventListener('wheel', arrived, { passive: true });
     return () => {
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', onScroll);
+      window.removeEventListener('touchstart', arrived);
+      window.removeEventListener('wheel', arrived);
       if (frame) cancelAnimationFrame(frame);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- chipKey stands in for the chips list
   }, [chipKey, searching]);
 
-  // Keep the active chip visible inside the horizontal scroller.
-  useEffect(() => {
-    const scroller = chipScroller.current;
-    const chip = scroller?.querySelector('[aria-current="true"]');
-    if (!scroller || !chip) return;
-    const target = chip.offsetLeft - (scroller.clientWidth - chip.offsetWidth) / 2;
-    scroller.scrollTo({ left: Math.max(0, target), behavior: 'auto' });
-  }, [activeId]);
-
   const jumpTo = (id) => {
     const el = document.getElementById(`sec-${id}`);
     if (!el) return;
+    arrived();
+    // A section that cannot reach the top of the screen never reports itself: give up waiting after a moment.
+    travelling.current = { id, timer: setTimeout(arrived, 1200) };
     setActiveId(id);
     el.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
   };
@@ -328,26 +339,7 @@ export default function MenuPage() {
 
       {!searching && chips.length > 1 && (
         <nav aria-label="Menu categories" className="sticky top-0 z-20 mt-3 border-b border-line bg-page/80 backdrop-blur-xl backdrop-saturate-150">
-          <div ref={chipScroller} className={`flex overflow-x-auto px-4 py-3 ${design.chips === 'underline' ? 'gap-5 py-1' : 'gap-2'} [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden`}>
-            {chips.map((c) => {
-              const active = activeId === c.id;
-              return (
-                <button
-                  key={c.id}
-                  type="button"
-                  aria-current={active ? 'true' : undefined}
-                  onClick={() => jumpTo(c.id)}
-                  className={
-                    design.chips === 'underline'
-                      ? `min-h-10 shrink-0 border-b-2 px-1.5 text-[15px] font-semibold transition-colors ${active ? 'border-brand-600 text-ink' : 'border-transparent text-ink-soft'}`
-                      : `min-h-10 shrink-0 rounded-chip px-4 text-sm font-bold transition-colors ${active ? 'bg-brand-600 text-white' : 'bg-fill text-ink hover:bg-fill-strong'}`
-                  }
-                >
-                  {c.name}
-                </button>
-              );
-            })}
-          </div>
+          <CategoryBar chips={chips} activeId={activeId} onPick={jumpTo} variant={design.chips} />
         </nav>
       )}
 
