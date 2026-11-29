@@ -9,8 +9,15 @@ import { Skeleton } from '../components/Spinner.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { api } from '../lib/api.js';
 import { useDocumentTitle, useQuery } from '../lib/hooks.js';
+import StickerPage from './tables/StickerPage.jsx';
+import { usePlace } from '../lib/usePlace.js';
 
+/** A restaurant prints a card for each table; a theatre prints small stickers for its seats, a screen at a time. */
 export default function QrCodes() {
+  return usePlace().theatre ? <StickerPage /> : <TableCards />;
+}
+
+function TableCards() {
   useDocumentTitle('QR codes');
   const { vendor } = useAuth();
   const q = useQuery(() => api('/api/admin/tables'), []);

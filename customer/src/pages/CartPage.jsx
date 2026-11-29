@@ -17,6 +17,7 @@ import { recordOrder, rememberOrder } from '../lib/orderMemory';
 import { getItem, getJSON, removeItem, setItem, setJSON } from '../lib/storage';
 import { useTable } from '../lib/tableContext';
 import { usePageTitle } from '../lib/usePageTitle';
+import { isTheatre, placeWord } from '../../../shared/venue.js';
 
 const checkoutKey = (token) => `mezmitra_checkout_${token}`;
 const codeKey = (token) => `mezmitra_tcode_${token}`; // the table code this device already typed for this table
@@ -35,6 +36,9 @@ export default function CartPage() {
   const available = [canCounter && 'counter', canOnline && 'online'].filter(Boolean);
   // A restaurant that has not set up a way to pay cannot take orders; the server refuses them too.
   const cannotPay = available.length === 0;
+  // At a theatre the order is paid for online first, then goes to the kitchen.
+  const theatre = isTheatre(menu.vendor.venue_type);
+  const place = placeWord(menu.vendor.venue_type);
 
   const dishById = useMemo(() => new Map(menu.items.map((i) => [i.id, i])), [menu.items]);
   const saved = useMemo(() => getJSON(checkoutKey(token), {}) ?? {}, [token]);
@@ -131,7 +135,7 @@ export default function CartPage() {
         setProblem({
           title:
             code === 'TABLE_UNAVAILABLE'
-              ? "This table isn't taking orders"
+              ? `This ${place.toLowerCase()} isn't taking orders`
               : code === 'PAYMENT_METHOD_UNAVAILABLE'
                 ? 'Please choose how to pay again'
                 : 'Your cart needs a quick review',
@@ -178,7 +182,7 @@ export default function CartPage() {
             <ArrowLeftIcon className="size-5" />
             Menu
           </Link>
-          <span className="rounded-full bg-card px-3 py-1.5 text-[13px] font-bold text-ink ring-1 ring-inset ring-line">Table {menu.table.number}</span>
+          <span className="rounded-full bg-card px-3 py-1.5 text-[13px] font-bold text-ink ring-1 ring-inset ring-line">{`${place} ${menu.table.number}`}</span>
         </div>
         <h1 className="display mt-2 text-[34px] font-extrabold leading-tight text-ink">Your cart</h1>
         <p className="truncate text-[15px] text-ink-soft">{menu.vendor.name}</p>
@@ -327,7 +331,7 @@ export default function CartPage() {
                 How would you like to pay?
               </p>
               {cannotPay && (
-                <Alert tone="error" title="This restaurant can't take orders yet">
+                <Alert tone="error" title={`This ${theatre ? 'theatre' : 'restaurant'} can't take orders yet`}>
                   <p>It hasn&apos;t finished setting up payments. Please ask a member of staff.</p>
                 </Alert>
               )}
@@ -347,7 +351,7 @@ export default function CartPage() {
                     onSelect={() => setPayPref('online')}
                     icon={<CardIcon className="size-5" />}
                     title="Pay online"
-                    text="UPI, cards or netbanking - you will pay securely after the order is placed."
+                    text={theatre ? 'UPI, cards or netbanking. The kitchen starts as soon as you have paid.' : 'UPI, cards or netbanking - you will pay securely after the order is placed.'}
                   />
                 )}
               </div>
@@ -364,7 +368,7 @@ export default function CartPage() {
               <p className="text-xl font-extrabold leading-tight tabular-nums text-ink">{formatPaise(totalPaise)}</p>
             </div>
             <Button className="min-h-12 min-w-0 flex-1" onClick={placeOrder} loading={pending} disabled={cannotPay}>
-              {pending ? 'Placing order…' : 'Place order'}
+              {pending ? 'Placing order…' : theatre ? 'Continue to payment' : 'Place order'}
             </Button>
           </div>
           <p role="status" className="sr-only">

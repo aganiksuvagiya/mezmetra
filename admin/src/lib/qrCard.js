@@ -88,11 +88,11 @@ function wrap(ctx, text, maxWidth, maxLines) {
 }
 
 /**
- * @param {{ qrSrc: string, restaurantName: string, tableNumber: string, tableCode?: string|null, color?: string, logoSrc?: string|null }} p
+ * @param {{ qrSrc: string, restaurantName: string, tableNumber: string, tableCode?: string|null, color?: string, logoSrc?: string|null, place?: 'Table'|'Seat' }} p
  *   `qrSrc` is an image URL (the blob URL of the QR PNG); `logoSrc` is optional.
  * @returns {Promise<Blob>} a PNG, CARD_W x CARD_H
  */
-export async function buildQrCard({ qrSrc, restaurantName, tableNumber, tableCode = null, color = '#2f6f62', logoSrc = null }) {
+export async function buildQrCard({ qrSrc, restaurantName, tableNumber, tableCode = null, color = '#2f6f62', logoSrc = null, place = 'Table' }) {
   await document.fonts?.ready?.catch?.(() => {});
   const [qr, logo] = await Promise.all([loadImage(qrSrc), logoSrc ? loadLogo(logoSrc) : null]);
 
@@ -139,7 +139,7 @@ export async function buildQrCard({ qrSrc, restaurantName, tableNumber, tableCod
   ctx.fillStyle = '#5b5b5f';
   ctx.font = `500 42px ${FONT}`;
   y += 54;
-  ctx.fillText('Scan to see the menu and order from your table', cx, y);
+  ctx.fillText(`Scan to see the menu and order from your ${place.toLowerCase()}`, cx, y);
   y += 56;
 
   // QR code, drawn crisp (no smoothing). A logo and a long, two-line name take room, so the code shrinks a little to leave
@@ -152,9 +152,9 @@ export async function buildQrCard({ qrSrc, restaurantName, tableNumber, tableCod
 
   // Table number.
   ctx.fillStyle = '#1c1c1e';
-  fitFont(ctx, `Table ${tableNumber}`, 800, 130, CARD_W - 240, 64);
+  fitFont(ctx, `${place} ${tableNumber}`, 800, 130, CARD_W - 240, 64);
   const tableBaseline = Math.min(CARD_H - 230, qrTop + qrSize + 150);
-  ctx.fillText(`Table ${tableNumber}`, cx, tableBaseline);
+  ctx.fillText(`${place} ${tableNumber}`, cx, tableBaseline);
 
   // Table code (fake-order guard): diners type it before ordering, so it has to be readable on the printed card.
   if (tableCode) {

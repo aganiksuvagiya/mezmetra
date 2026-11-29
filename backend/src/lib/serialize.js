@@ -16,6 +16,8 @@ export const vendorOut = (v, kitchen = null) => ({
   currency: v.currency,
   timezone: v.timezone,
   tax_percent: Number(v.tax_percent),
+  // 'restaurant' (tables) or 'theatre' (seats; payment comes before the kitchen).
+  venue_type: v.venue_type ?? 'restaurant',
   // Printed on bills; empty strings are left out of them.
   bill_name: v.bill_name ?? '',
   bill_address: v.bill_address ?? '',
@@ -177,6 +179,9 @@ export async function loadPaymentNotes(q, orderIds) {
   return byOrder;
 }
 
+/** True while an order that must be paid first still is not: the kitchen does not see it. (SQL form: lib/orderState.js.) */
+const waitsForPayment = (o) => Boolean(o.pay_first) && o.payment_status === 'unpaid' && o.status !== 'cancelled';
+
 const orderBase = (o, items) => ({
   // The restaurant's own order number (#1, #2, ...). `id`, where it is exposed, is the internal key used in URLs.
   number: o.order_no,
@@ -197,6 +202,10 @@ const orderBase = (o, items) => ({
   ready_at: o.ready_at,
   completed_at: o.completed_at,
   paid_at: o.paid_at,
+  // The order is not in the kitchen yet: it waits for its payment (theatre orders only).
+  awaiting_payment: waitsForPayment(o),
+  // When the order reached the kitchen: when it was paid for if it had to wait for that, otherwise when it was placed.
+  queued_at: o.pay_first && o.paid_at ? o.paid_at : o.created_at,
 });
 
 export const adminOrderOut = (o, items, notes) => ({

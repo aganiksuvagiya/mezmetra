@@ -5,6 +5,7 @@ import { askService, errorMessage, getServiceRequests } from '../lib/api';
 import { getJSON, setJSON } from '../lib/storage';
 
 const REFRESH_MS = 15_000;
+const CROWD_REFRESH_MS = 30_000; // at a theatre, where hundreds of phones ask at once
 
 // The restaurant keeps one open request of each kind per TABLE, but "Waiter called" is only true for the phone that asked: someone who
 // scans the table later (or after the first diner left without staff pressing Done) must still be able to call. So each phone
@@ -20,8 +21,9 @@ const sinceOf = (state, kind) => state?.[`${kind}_since`] ?? (state?.[kind] ? 'o
 /**
  * "Call waiter" and "Ask for bill". Once this phone has asked, a button reads "Waiter called" until staff press Done (it re-checks
  * every few seconds), so a diner is never left wondering and never sends the same request twice.
+ * At a theatre there is one button, "Call staff": bills are not brought to seats.
  */
-export default function ServiceButtons({ tableToken, className = '', grid = false }) {
+export default function ServiceButtons({ tableToken, className = '', grid = false, theatre = false }) {
   const toast = useToast();
   const [server, setServer] = useState({ waiter: null, bill: null }); // when each kind was last opened at this table
   const [mine, setMine] = useState(() => readMine(tableToken)); // which of those this phone asked for
@@ -48,9 +50,9 @@ export default function ServiceButtons({ tableToken, className = '', grid = fals
 
   useEffect(() => {
     refresh();
-    const timer = setInterval(() => document.visibilityState === 'visible' && refresh(), REFRESH_MS);
+    const timer = setInterval(() => document.visibilityState === 'visible' && refresh(), theatre ? CROWD_REFRESH_MS : REFRESH_MS);
     return () => clearInterval(timer);
-  }, [refresh]);
+  }, [refresh, theatre]);
 
   const isMine = (kind) => server[kind] !== null && mine[kind] === server[kind];
 
@@ -66,10 +68,13 @@ export default function ServiceButtons({ tableToken, className = '', grid = fals
       setServer({ waiter: sinceOf(state, 'waiter'), bill: sinceOf(state, 'bill') });
       navigator.vibrate?.(8);
       // Somebody at this table (or an earlier visit) already asked and staff have not yet pressed Done: the staff already know.
+      const called = theatre
+        ? state.already_asked ? 'Someone has already been called to this seat. They will be with you shortly.' : 'We have called a member of staff. Someone will come to your seat shortly.'
+        : state.already_asked ? 'A waiter has already been called for this table. Someone will be with you shortly.' : 'We have called a waiter. Someone will be with you shortly.';
       toast.success(
         kind === 'bill'
           ? state.already_asked ? 'The staff already know this table would like the bill.' : 'We have told the staff you would like the bill.'
-          : state.already_asked ? 'A waiter has already been called for this table. Someone will be with you shortly.' : 'We have called a waiter. Someone will be with you shortly.',
+          : called,
       );
     } catch (err) {
       toast.error(errorMessage(err, 'We could not send that. Please wave to a member of staff.'));
@@ -78,13 +83,15 @@ export default function ServiceButtons({ tableToken, className = '', grid = fals
     }
   };
 
-  const items = [
-    ['waiter', 'Call waiter', 'Waiter called', BellIcon],
-    ['bill', 'Ask for bill', 'Bill requested', ReceiptIcon],
-  ];
+  const items = theatre
+    ? [['waiter', 'Call staff', 'Staff called', BellIcon]]
+    : [
+        ['waiter', 'Call waiter', 'Waiter called', BellIcon],
+        ['bill', 'Ask for bill', 'Bill requested', ReceiptIcon],
+      ];
 
   return (
-    <div role="group" aria-label="Need something?" className={`${grid ? 'grid grid-cols-2 gap-2.5' : 'flex flex-wrap gap-2'} ${className}`}>
+    <div role="group" aria-label="Need something?" className={`${grid ? `grid gap-2.5 ${items.length > 1 ? 'grid-cols-2' : ''}` : 'flex flex-wrap gap-2'} ${className}`}>
       {items.map(([kind, label, doneLabel, Icon]) => {
         const asked = isMine(kind);
         return (

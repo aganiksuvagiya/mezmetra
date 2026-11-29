@@ -7,6 +7,7 @@ import { Button } from '../components/Button';
 import { ChevronRightIcon, CloseIcon, MenuBookIcon, SearchIcon } from '../components/Icons';
 import CategoryBar from '../components/CategoryBar';
 import { prefersReducedMotion } from '../lib/motion';
+import { isTheatre, placeWord } from '../../../shared/venue.js';
 import ItemSheet from '../components/ItemSheet';
 import RecentOrders from '../components/RecentOrders';
 import VendorMark from '../components/VendorMark';
@@ -25,6 +26,14 @@ const ORDER_STATUS_TEXT = {
   ready: 'Ready - on its way to your table',
   completed: 'Served - payment is still due',
 };
+
+/** One line about the order this phone is waiting for. */
+function activeOrderText(order) {
+  if (order.awaiting_payment) return 'Waiting for your payment';
+  const stage = order.status === 'accepted' && order.ready_at ? 'ready' : order.status;
+  if (stage === 'ready' && isTheatre(order.vendor?.venue_type)) return 'Ready - on its way to your seat';
+  return ORDER_STATUS_TEXT[stage] ?? 'In progress';
+}
 
 // Height of the sticky category bar (plus a little air): where a section "starts" when it counts as the current one.
 const NAV_OFFSET = 96;
@@ -77,6 +86,7 @@ export default function MenuPage() {
   const travelling = useRef(null);
   usePageTitle(`Menu - ${menu.vendor.name}`);
   const design = useDesign();
+  const place = placeWord(menu.vendor.venue_type);
 
   const { categories } = menu;
   const allItems = menu.items;
@@ -232,7 +242,7 @@ export default function MenuPage() {
             <VendorMark vendor={menu.vendor} size="sm" />
             <h1 className="display mt-2.5 break-words text-[32px] font-semibold leading-[1.05] text-ink">{menu.vendor.name}</h1>
             <p className="mt-1.5 text-[11px] font-semibold uppercase tracking-[0.2em] text-ink-soft">
-              {`Table ${menu.table.number}`}
+              {`${place} ${menu.table.number}`}
               {payChips.length > 0 && (
                 <>
                   <span aria-hidden="true"> · </span>
@@ -260,7 +270,7 @@ export default function MenuPage() {
                 <span className="absolute inline-flex size-full rounded-full bg-emerald-400 opacity-60 motion-safe:animate-ping" />
                 <span className="relative inline-flex size-2.5 rounded-full bg-emerald-500" />
               </span>
-              {`Table ${menu.table.number}`}
+              {`${place} ${menu.table.number}`}
             </p>
           </div>
         )}
@@ -327,7 +337,7 @@ export default function MenuPage() {
                 Your order{activeOrder.order ? ` · ${formatMoney(activeOrder.order.total)}` : ''}
               </span>
               <span className="block text-xs text-on-inverse/70">
-                {activeOrder.order ? ORDER_STATUS_TEXT[activeOrder.order.status === 'accepted' && activeOrder.order.ready_at ? 'ready' : activeOrder.order.status] ?? 'In progress' : 'You have an order in progress'}
+                {activeOrder.order ? activeOrderText(activeOrder.order) : 'You have an order in progress'}
               </span>
             </span>
             <ChevronRightIcon className="size-5 shrink-0 text-on-inverse/80" />

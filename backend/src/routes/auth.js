@@ -11,6 +11,7 @@ import { detectImageMime, IMAGE_TYPES } from '../lib/image.js';
 import { requireActiveVendor, requireAuth, signToken } from '../middleware/auth.js';
 import { twoFactorRouter, useCode } from './twoFactor.js';
 import { STYLE_IDS } from '../../../shared/styles.js';
+import { VENUE_TYPES } from '../../../shared/venue.js';
 
 const email = z.string().trim().toLowerCase().max(200).pipe(z.email('Enter a valid email address'));
 
@@ -160,6 +161,7 @@ const vendorPatchSchema = z
     theme_accent: hexColour,
     theme_style: z.enum(STYLE_IDS),
     table_code_mode: z.enum(['off', 'optional', 'required']),
+    venue_type: z.enum(VENUE_TYPES),
     bill_name: z.string().trim().max(120),
     bill_address: z.string().trim().max(200),
     gstin: z
@@ -208,11 +210,12 @@ export function vendorRouter(db) {
          bill_address  = COALESCE($10, bill_address),
          gstin         = COALESCE($11, gstin),
          fssai         = COALESCE($12, fssai),
-         bill_contact  = COALESCE($13, bill_contact)
+         bill_contact  = COALESCE($13, bill_contact),
+         venue_type    = COALESCE($14, venue_type)
        WHERE id = $1 RETURNING *`,
       [
         req.vendorId,
-        ...['name', 'tax_percent', 'timezone', 'theme_primary', 'theme_accent', 'table_code_mode', 'theme_style', 'bill_name', 'bill_address', 'gstin', 'fssai', 'bill_contact'].map((key) => body[key] ?? null),
+        ...['name', 'tax_percent', 'timezone', 'theme_primary', 'theme_accent', 'table_code_mode', 'theme_style', 'bill_name', 'bill_address', 'gstin', 'fssai', 'bill_contact', 'venue_type'].map((key) => body[key] ?? null),
       ],
     );
     res.json({ data: vendorOut(rows[0]) });

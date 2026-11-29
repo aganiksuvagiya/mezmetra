@@ -11,6 +11,7 @@ import { describeDropped, reconcileLines, useCart } from '../lib/cart';
 import { TABLE_TOKEN_RE } from '../lib/ids';
 import { applyTheme } from '../lib/theme';
 import { usePageTitle } from '../lib/usePageTitle';
+import { isTheatre } from '../../../shared/venue.js';
 
 const STALE_AFTER_MS = 2 * 60_000;
 
@@ -100,7 +101,7 @@ function TableShell({ token }) {
   return (
     <>
       <Outlet context={{ token, menu: state.menu, cart, refreshMenu }} />
-      {onMenu && <Dock token={token} vendorName={state.menu.vendor.name} count={cart.count} subtotalPaise={cart.subtotalPaise} />}
+      {onMenu && <Dock token={token} vendorName={state.menu.vendor.name} theatre={isTheatre(state.menu.vendor.venue_type)} count={cart.count} subtotalPaise={cart.subtotalPaise} />}
     </>
   );
 }

@@ -104,6 +104,18 @@ const hindiTable = (number) => {
   return /^\d+$/.test(name) ? `टेबल नंबर ${name}` : `टेबल ${name}`;
 };
 
+/** A theatre seat is read in its parts: "S1-F12" is "S 1, F 12" (screen, then row and seat). */
+const spokenSeat = (number) =>
+  String(number)
+    .replace(/[-_]+/g, ', ')
+    .replace(/([A-Za-z])(?=\d)/g, '$1 ')
+    .replace(/\b0+(?=\d)/g, '')
+    .trim();
+
+/** The same in Hindi: "सीट एस 1, एफ 12". */
+const hindiSeat = (number) =>
+  `सीट ${spokenSeat(number).replace(/\b[A-Za-z]{1,2}\b/g, (letters) => [...letters.toUpperCase()].map((letter) => HINDI_LETTERS[letter]).join(' '))}`;
+
 /** What is said, per language. `locale` is the BCP-47 tag the voice is looked up by. */
 export const VOICE_LANGS = {
   en: {
@@ -118,6 +130,8 @@ export const VOICE_LANGS = {
     waiter: (number) => `Table ${spokenTable(number)} is calling the waiter.`,
     bill: (number) => `Table ${spokenTable(number)} wants the bill.`,
     sample: 'Voice is on. New orders will be read out.',
+    seat: (number) => `Seat ${spokenSeat(number)}.`,
+    staff: (number) => `Seat ${spokenSeat(number)} is calling staff.`,
   },
   hi: {
     label: 'हिन्दी (Hindi)',
@@ -131,6 +145,8 @@ export const VOICE_LANGS = {
     waiter: (number) => `${hindiTable(number)} पर वेटर को बुलाया है।`,
     bill: (number) => `${hindiTable(number)} पर बिल माँगा है।`,
     sample: 'आवाज़ चालू है। नए ऑर्डर बोले जाएंगे।',
+    seat: (number) => `${hindiSeat(number)}।`,
+    staff: (number) => `${hindiSeat(number)} पर स्टाफ़ को बुलाया है।`,
   },
 };
 
@@ -211,10 +227,10 @@ function dishesOf(order) {
   return [...counts];
 }
 
-/** The sentences for one new order. `order` is a row of the admin orders list. */
-function orderSentences(order, lang) {
+/** The sentences for one new order. `order` is a row of the admin orders list; `theatre` says the number is a seat. */
+function orderSentences(order, lang, { theatre = false } = {}) {
   const words = VOICE_LANGS[lang] ?? VOICE_LANGS.en;
-  const parts = [words.start, words.table(order.table_number)];
+  const parts = [words.start, (theatre ? words.seat : words.table)(order.table_number)];
   const dishes = dishesOf(order);
   const qty = Number(order.total_quantity) || 0;
   if (dishes.length > 0) {
@@ -229,18 +245,19 @@ function orderSentences(order, lang) {
 }
 
 /** What is said for one new order, as one text. */
-export const orderSentence = (order, lang = 'en') => orderSentences(order, lang).join(' ');
+export const orderSentence = (order, lang = 'en', options) => orderSentences(order, lang, options).join(' ');
 
 /** Reads one order. In Hindi each sentence is spoken by itself, which leaves a short pause between the dishes. */
-function sayOrder(order, prefs) {
-  const texts = prefs.lang === 'hi' ? orderSentences(order, 'hi') : [orderSentence(order, prefs.lang)];
+function sayOrder(order, prefs, options) {
+  const texts = prefs.lang === 'hi' ? orderSentences(order, 'hi', options) : [orderSentence(order, prefs.lang, options)];
   return texts.map((text) => speak(text, prefs)).some(Boolean);
 }
 
-/** What is said when a diner calls the waiter or asks for the bill. */
-export function requestSentence(request, lang = 'en') {
+/** What is said when a diner calls the waiter or asks for the bill (at a theatre: calls staff to a seat). */
+export function requestSentence(request, lang = 'en', { theatre = false } = {}) {
   const words = VOICE_LANGS[lang] ?? VOICE_LANGS.en;
-  return (request.kind === 'bill' ? words.bill : words.waiter)(request.table_number);
+  const call = request.kind === 'bill' ? words.bill : theatre ? words.staff : words.waiter;
+  return call(request.table_number);
 }
 
 export function speak(text, prefs = readVoicePrefs()) {
@@ -260,25 +277,25 @@ export function speak(text, prefs = readVoicePrefs()) {
 }
 
 /** Says a made-up order, so the person can hear the chosen voice and speed. */
-export function speakSample(prefs = readVoicePrefs()) {
+export function speakSample(prefs = readVoicePrefs(), { theatre = false } = {}) {
   const usable = usablePrefs(prefs);
   const items = [{ name: 'Cutting Chai', quantity: 1 }, { name: 'Bun Maska', quantity: 2 }];
-  return sayOrder({ table_number: 'T-03', items, total_quantity: 3, payment_status: 'unpaid' }, usable);
+  return sayOrder({ table_number: theatre ? 'S1-F12' : 'T-03', items, total_quantity: 3, payment_status: theatre ? 'paid' : 'unpaid' }, usable, { theatre });
 }
 
 /** Reads out new orders: each one by itself (up to 3), or a count when a lot arrive at once. Does nothing when voice is off. */
-export function announceOrders(orders) {
+export function announceOrders(orders, options) {
   const prefs = usablePrefs(readVoicePrefs());
   if (!prefs.on || !speechSupported() || orders.length === 0) return false;
   if (orders.length > 3) return speak(VOICE_LANGS[prefs.lang].many(orders.length), prefs);
-  return orders.map((o) => sayOrder(o, prefs)).some(Boolean);
+  return orders.map((o) => sayOrder(o, prefs, options)).some(Boolean);
 }
 
 /** Reads out new waiter / bill requests (up to 3). Does nothing when voice is off. */
-export function announceRequests(requests) {
+export function announceRequests(requests, options) {
   const prefs = usablePrefs(readVoicePrefs());
   if (!prefs.on || !speechSupported() || requests.length === 0) return false;
-  return requests.slice(0, 3).map((r) => speak(requestSentence(r, prefs.lang), prefs)).some(Boolean);
+  return requests.slice(0, 3).map((r) => speak(requestSentence(r, prefs.lang, options), prefs)).some(Boolean);
 }
 
 /** True when new orders will be read out: the browser can speak and the person has not turned it off. */

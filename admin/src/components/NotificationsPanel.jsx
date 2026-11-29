@@ -12,6 +12,7 @@ import { BellIcon, CheckCircleIcon, CheckIcon, OrdersIcon, ReceiptIcon } from '.
 import Modal from './Modal.jsx';
 import SidePanel from './SidePanel.jsx';
 import { useToast } from './Toast.jsx';
+import { usePlace } from '../lib/usePlace.js';
 
 // How each kind of notification looks: its picture, its colours (picture tile, small label, left edge) and its one button.
 const KINDS = {
@@ -28,6 +29,7 @@ const KINDS = {
  */
 export default function NotificationsPanel({ onClose }) {
   const { notifications, resolveRequest } = useLiveOrders();
+  const place = usePlace();
   const fmt = useFmt();
   const toast = useToast();
   const navigate = useNavigate();
@@ -62,13 +64,13 @@ export default function NotificationsPanel({ onClose }) {
   const describe = (n) => {
     switch (n.type) {
       case 'waiter':
-        return { label: 'Waiter call', title: `Table ${n.table}`, detail: 'Is calling the waiter.' };
+        return { label: place.theatre ? 'Staff call' : 'Waiter call', title: `${place.word} ${n.table}`, detail: place.theatre ? 'Is calling staff.' : 'Is calling the waiter.' };
       case 'bill':
-        return { label: 'Bill request', title: `Table ${n.table}`, detail: 'Would like the bill.' };
+        return { label: 'Bill request', title: `${place.word} ${n.table}`, detail: 'Would like the bill.' };
       default:
         return {
           label: `New order · #${n.order.number}`,
-          title: `Table ${n.order.table_number}`,
+          title: `${place.word} ${n.order.table_number}`,
           detail: `${orderItemsSummary(n.order.items, 2)} · ${fmt.money(n.order.total)}`,
         };
     }

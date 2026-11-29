@@ -8,7 +8,9 @@ const STEPS = [
 ];
 
 /** Received -> Preparing (the kitchen accepted it) -> Ready -> Completed. `ready` is the kitchen saying an accepted order is done. (Cancelled orders are shown by the page itself.) */
-export default function StatusStepper({ status, ready = false, tone = 'default' }) {
+export default function StatusStepper({ status, ready = false, tone = 'default', theatre = false, awaiting = false }) {
+  // At a theatre the order is paid for before the kitchen starts, and is brought to the seat at the end.
+  const labels = theatre ? { pending: awaiting ? 'Payment' : 'Paid', completed: 'Delivered' } : {};
   const light = tone === 'light'; // on a dark brand card
   const key = status === 'accepted' && ready ? 'ready' : status;
   const current = Math.max(0, STEPS.findIndex((s) => s.key === key));
@@ -56,7 +58,7 @@ export default function StatusStepper({ status, ready = false, tone = 'default' 
               )}
             </span>
             <span className={`mt-2 text-xs font-bold ${light ? (reached ? 'text-white' : 'text-white/70') : reached ? 'text-ink' : 'text-ink-soft'}`}>
-              {step.label}
+              {labels[step.key] ?? step.label}
               <span className="sr-only">{state === 'done' ? ' (done)' : state === 'current' ? ' (current step)' : ' (not yet)'}</span>
             </span>
           </li>

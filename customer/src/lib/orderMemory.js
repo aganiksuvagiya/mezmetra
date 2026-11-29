@@ -63,6 +63,7 @@ const snapshot = (order, tableToken, before) => ({
   ready: Boolean(order.ready_at),
   paid: order.payment_status === 'paid',
   refunded: order.payment_status === 'refunded',
+  awaiting: Boolean(order.awaiting_payment), // a theatre order that still waits for its payment
   done: isFinished(order),
   // When this phone first saw it finished: the finished order stays on the list for FINISHED_STAYS_MS from then.
   doneAt: isFinished(order) ? doneAtOf(before) : undefined,

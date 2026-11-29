@@ -36,7 +36,7 @@ function QrArt() {
 }
 
 const STEPS = [
-  ['Scan', 'Point your phone camera at the QR code on your table.'],
+  ['Scan', 'Point your phone camera at the QR code on your table or seat.'],
   ['Choose', 'Browse the menu and add what you like.'],
   ['Order & pay', 'Send it to the kitchen, then pay online or at the counter.'],
 ];
@@ -91,7 +91,7 @@ export default function Landing() {
               <h1 className="display text-[34px] font-extrabold leading-[1.05]">
                 Order from your table, <span className="text-saffron-300">no waiting.</span>
               </h1>
-              <p className="mt-3 text-base text-white/80">Scan the QR code on your table with your phone camera.</p>
+              <p className="mt-3 text-base text-white/80">Scan the QR code on your table or seat with your phone camera.</p>
             </div>
             {/* The picture is only decoration; on the narrowest phones the headline gets the whole width instead. */}
             <div className="relative hidden size-28 shrink-0 place-items-center rounded-[1.75rem] bg-white p-3 shadow-float min-[360px]:grid">

@@ -9,6 +9,7 @@ import { api } from '../lib/api.js';
 import { cx } from '../lib/cx.js';
 import { useDocumentTitle } from '../lib/hooks.js';
 import { printOrderSlips, readAutoSlip, writeAutoSlip } from '../lib/orderSlip.js';
+import { usePlace } from '../lib/usePlace.js';
 
 // The kitchen screen, drawn the way Apple draws its own apps: system fonts and colours, a grouped grey background, white cards with large
 // rounded corners, hairline separators, tinted capsules and filled system buttons (the look itself lives in index.css as `.kitchen`).
@@ -229,7 +230,8 @@ function MoreMenu({ disabled, onReject }) {
 
 /** One order as a card: the table, the dishes as a plain list, and a small capsule button in the corner (the way the App Store puts "Get"). */
 function Ticket({ order, lane, now, fresh, busy, flipRef, onAccept, onReady, onReject, onPrint }) {
-  const age = minutesSince(order.created_at, now);
+  const age = minutesSince(order.queued_at ?? order.created_at, now);
+  const { word } = usePlace();
   const late = lane !== 'ready' && age >= LATE_MIN;
   const warn = lane !== 'ready' && !late && age >= WARN_MIN;
   const items = order.items.reduce((n, i) => n + i.quantity, 0);
@@ -245,7 +247,7 @@ function Ticket({ order, lane, now, fresh, busy, flipRef, onAccept, onReady, onR
         <div className="min-w-0">
           <p className="k-l2 text-[0.8125rem] font-semibold">
             {fresh && <span className="k-blue mr-1.5">New ·</span>}
-            Table
+            {word}
           </p>
           <p className="truncate text-[2rem] font-bold leading-[1.05] tracking-[-0.025em]">{order.table_number}</p>
         </div>
@@ -303,7 +305,8 @@ function Kitchen() {
   const { vendor, logout } = useAuth();
   const isKitchen = vendor?.role === 'kitchen'; // the kitchen's own login: no way back to the rest of the admin
   const toast = useToast();
-  const { orders, updatedAt, error, reload, sound } = useLiveOrders();
+  const { orders, count, updatedAt, error, reload, sound } = useLiveOrders();
+  const place = usePlace();
   const now = useNow(5000);
 
   const [started, setStarted] = useState(false);
@@ -394,9 +397,11 @@ function Kitchen() {
   const { lanes, older, toCook, longest } = useMemo(() => {
     const cols = { new: [], preparing: [], ready: [] };
     let hidden = 0;
-    const oldest = (a, b) => Date.parse(a.created_at) - Date.parse(b.created_at);
+    // How long it has been the kitchen's: from when it was paid for, if it had to wait for that.
+    const since = (o) => Date.parse(o.queued_at ?? o.created_at);
+    const oldest = (a, b) => since(a) - since(b);
     for (const o of orders ?? []) {
-      if (now - Date.parse(o.created_at) > OLD_ORDER_HOURS * 3600000) {
+      if (now - since(o) > OLD_ORDER_HOURS * 3600000) {
         hidden += 1;
         continue;
       }
@@ -416,7 +421,7 @@ function Kitchen() {
     const open = [...cols.new, ...cols.preparing];
     for (const o of open) for (const i of o.items) sums.set(i.name, (sums.get(i.name) ?? 0) + i.quantity);
     const cook = [...sums.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-    return { lanes: cols, older: hidden, toCook: cook, longest: open.length ? Math.max(...open.map((o) => minutesSince(o.created_at, now))) : null };
+    return { lanes: cols, older: hidden, toCook: cook, longest: open.length ? Math.max(...open.map((o) => minutesSince(o.queued_at ?? o.created_at, now))) : null };
   }, [orders, now]);
 
   // One request at a time per order (a second tap on the same ticket does nothing), then show the new state at once.
@@ -627,7 +632,7 @@ function Kitchen() {
                           onAccept={() => accept(o)}
                           onReady={() => ready(o)}
                           onReject={() => setRejecting(o)}
-                          onPrint={() => printOrderSlips([o], { restaurant: vendor?.name, timeZone: vendor?.timezone })}
+                          onPrint={() => printOrderSlips([o], { restaurant: vendor?.name, timeZone: vendor?.timezone, venueType: vendor?.venue_type })}
                         />
                       ))}
                     </ul>
@@ -639,6 +644,12 @@ function Kitchen() {
         )}
 
         {orders && total === 0 && <p className="k-l2 mt-8 text-center text-[0.9375rem] font-medium">All clear. New orders appear here with a chime.</p>}
+        {/* More open orders than one screen is given: say so rather than leave them out quietly. */}
+        {orders && count > orders.length && (
+          <p role="status" className="k-orange px-4 pb-2 text-center text-[0.8125rem] font-semibold">
+            {count - orders.length} older open orders are not shown. Finish or complete orders to see them.
+          </p>
+        )}
         {older > 0 && (
           <p className="k-l3 mt-6 text-center text-[0.8125rem]">
             {older} older {older === 1 ? 'order is' : 'orders are'} still open (ready a while ago, or from before today).
@@ -665,7 +676,7 @@ function Kitchen() {
               Kitchen screen
             </h2>
             <p className="k-l2 mt-0.5 text-[0.8125rem]">{vendor?.name}</p>
-            <p className="k-l2 mx-auto mt-3 text-[0.8125rem] leading-snug">A chime and the table number for every new order, and the screen stays awake. Tickets are big, with no prices.</p>
+            <p className="k-l2 mx-auto mt-3 text-[0.8125rem] leading-snug">A chime and the {place.lower} number for every new order, and the screen stays awake. Tickets are big, with no prices.</p>
             <button
               type="button"
               onClick={start}
@@ -691,7 +702,7 @@ function Kitchen() {
       <ConfirmDialog
         open={Boolean(rejecting)}
         title={rejecting ? `Can't make order #${rejecting.number}?` : ''}
-        message={rejecting ? `Table ${rejecting.table_number}: the order is cancelled and the diner sees it as cancelled. This can't be undone.` : ''}
+        message={rejecting ? `${place.word} ${rejecting.table_number}: the order is cancelled and the diner sees it as cancelled. This can't be undone.` : ''}
         confirmLabel="Yes, cancel the order"
         cancelLabel="Keep it"
         onCancel={() => setRejecting(null)}

@@ -3,6 +3,7 @@
 // set up on the device works (an 80 mm or 58 mm receipt printer, or an ordinary one), and dish names in any script come out.
 
 import { escapeHtml, printPage } from './print.js';
+import { placeWord } from '../../../shared/venue.js';
 
 const KEY = 'mezmitra_order_slip';
 
@@ -25,7 +26,7 @@ export function writeAutoSlip(on) {
 
 const when = (date, timeZone) => new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(new Date(date));
 
-function slip(order, { restaurant, timeZone }) {
+function slip(order, { restaurant, timeZone, venueType }) {
   const dishes = (order.items ?? [])
     .map((item) => {
       const extras = (item.options ?? []).map((option) => `<p class="extra">+ ${escapeHtml(option.name)}</p>`).join('');
@@ -37,7 +38,7 @@ function slip(order, { restaurant, timeZone }) {
   return `<article>
 <h1>${escapeHtml(restaurant)}</h1>
 <h2>ORDER SLIP</h2>
-<div class="head"><strong>TABLE ${escapeHtml(order.table_number)}</strong><strong>#${escapeHtml(order.number)}</strong></div>
+<div class="head"><strong>${placeWord(venueType).toUpperCase()} ${escapeHtml(order.table_number)}</strong><strong>#${escapeHtml(order.number)}</strong></div>
 <p class="time">${escapeHtml(when(order.created_at, timeZone))}</p>
 <ul>${dishes}</ul>
 ${order.note ? `<p class="order-note"><strong>NOTE:</strong> ${escapeHtml(order.note)}</p>` : ''}
@@ -46,7 +47,7 @@ ${order.note ? `<p class="order-note"><strong>NOTE:</strong> ${escapeHtml(order.
 }
 
 /** A whole printable page holding one slip for each order. */
-export function orderSlipDocument(orders, { restaurant = '', timeZone = 'Asia/Kolkata' } = {}) {
+export function orderSlipDocument(orders, { restaurant = '', timeZone = 'Asia/Kolkata', venueType = 'restaurant' } = {}) {
   return `<!doctype html><html><head><meta charset="utf-8"><title>Order slip</title><style>
 @page { margin: 0; }
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -65,7 +66,7 @@ li { display: flex; gap: 2mm; padding: 2mm 0; border-bottom: 1px dashed #000; br
 .note { font-size: 14px; font-weight: 800; font-style: italic; }
 .order-note { padding: 2mm 0; border-bottom: 1px dashed #000; font-size: 14px; }
 .foot { display: flex; justify-content: space-between; padding-top: 2mm; font-size: 14px; }
-</style></head><body>${orders.map((order) => slip(order, { restaurant, timeZone })).join('')}</body></html>`;
+</style></head><body>${orders.map((order) => slip(order, { restaurant, timeZone, venueType })).join('')}</body></html>`;
 }
 
 /** Opens the device's print window with the slips. */

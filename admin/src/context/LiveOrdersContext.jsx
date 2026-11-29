@@ -7,6 +7,7 @@ import { formatMoney } from '../lib/format.js';
 import { useQuery } from '../lib/hooks.js';
 import { announceOrders, announceRequests, audioRunning, playOrderChime, readSoundPref, soundSupported, speakSample, voiceActive, unlockAudio, writeSoundPref } from '../lib/orderAlert.js';
 import { printOrderSlips, readAutoSlip } from '../lib/orderSlip.js';
+import { isTheatre, placeWord } from '../../../shared/venue.js';
 
 const noop = () => {};
 const LiveOrdersContext = createContext({
@@ -26,6 +27,19 @@ const LiveOrdersContext = createContext({
 export const useLiveOrders = () => useContext(LiveOrdersContext);
 
 const POLL_MS = 8000;
+const MOST_OPEN = 500; // the most open orders the API hands over at once
+
+/**
+ * Every open order, not just the latest page: in a rush the oldest ones are the ones that must not drop off the kitchen screen.
+ * An API from before that limit was raised (while an update is rolling out, or after a rollback) is asked for the page it allows.
+ */
+const openOrders = () => {
+  const page = (size) => apiPage('/api/admin/orders', { query: { status: 'active', per_page: size } });
+  return page(MOST_OPEN).catch((error) => {
+    if (error?.status !== 400) throw error;
+    return page(50);
+  });
+};
 const TITLE_COUNT = /^\(\d+\)\s/;
 
 /**
@@ -43,7 +57,7 @@ export function LiveOrdersProvider({ children }) {
   const { vendor } = useAuth();
   const { pathname } = useLocation();
   const navigate = useNavigate();
-  const q = useQuery(() => apiPage('/api/admin/orders', { query: { status: 'active', per_page: 50 } }), [], {
+  const q = useQuery(openOrders, [], {
     interval: POLL_MS,
     pollInBackground: true,
   });
@@ -76,28 +90,32 @@ export function LiveOrdersProvider({ children }) {
   });
 
   // New orders: anything newer than the newest order we have already seen.
-  const newestSeen = useRef(null);
+  const watch = useRef(null); // { seen: the ids met so far, since: when the latest order on the first load reached the kitchen }
   useEffect(() => {
     if (!rows) return;
-    const newest = rows.reduce((max, o) => Math.max(max, o.id), 0);
-    if (newestSeen.current === null) {
-      newestSeen.current = newest;
+    // When an order reached the kitchen: later than when it was placed if it first had to be paid for (a theatre's).
+    const reached = (o) => Date.parse(o.queued_at ?? o.created_at);
+    if (watch.current === null) {
+      watch.current = { seen: new Set(rows.map((o) => o.id)), since: rows.reduce((max, o) => Math.max(max, reached(o)), 0) };
       return;
     }
-    // New = newer than anything seen. Normally still pending; an order paid online is accepted by itself, so it counts too.
-    const fresh = rows.filter((o) => o.id > newestSeen.current && (o.status === 'pending' || o.payment_status === 'paid'));
-    newestSeen.current = Math.max(newestSeen.current, newest);
+    // New = not met before and in the kitchen since this screen started watching (an order placed early but paid just now counts).
+    // Normally still pending; an order paid online is accepted by itself, so it counts too.
+    const { seen, since } = watch.current;
+    const fresh = rows.filter((o) => !seen.has(o.id) && reached(o) > since && (o.status === 'pending' || o.payment_status === 'paid'));
+    for (const o of rows) seen.add(o.id);
     if (fresh.length === 0) return;
 
     setArrivals((n) => n + fresh.length);
     const text =
       fresh.length === 1
-        ? `New order #${fresh[0].number} from table ${fresh[0].table_number} (${formatMoney(fresh[0].total)})`
+        ? `New order #${fresh[0].number} from ${placeWord(latest.current.vendor?.venue_type).toLowerCase()} ${fresh[0].table_number} (${formatMoney(fresh[0].total)})`
         : `${fresh.length} new orders`;
     if (latest.current.soundOn) {
       if (voiceActive()) {
         playOrderChime(1);
-        setTimeout(() => announceOrders(fresh), 900); // let the chime finish first
+        const theatre = isTheatre(latest.current.vendor?.venue_type);
+        setTimeout(() => announceOrders(fresh, { theatre }), 900); // let the chime finish first
       } else {
         playOrderChime();
       }
@@ -106,7 +124,7 @@ export function LiveOrdersProvider({ children }) {
     // window holds up the page while it is open.
     if (readAutoSlip()) {
       const { name, timezone } = latest.current.vendor ?? {};
-      setTimeout(() => printOrderSlips(fresh, { restaurant: name, timeZone: timezone }), 2500);
+      setTimeout(() => printOrderSlips(fresh, { restaurant: name, timeZone: timezone, venueType: latest.current.vendor?.venue_type }), 2500);
     }
     // Opening the notification shows the order itself (one new order) or the orders list (several).
     const openIt = () => latest.current.navigate(fresh.length === 1 ? `/orders?order=${fresh[0].id}` : '/orders');
@@ -137,10 +155,11 @@ export function LiveOrdersProvider({ children }) {
     const fresh = rq.data.filter((r) => r.id > newestRequest.current);
     newestRequest.current = Math.max(newestRequest.current, newest);
     if (fresh.length === 0) return;
-    const text = fresh.map((r) => `Table ${r.table_number} ${r.kind === 'bill' ? 'wants the bill' : 'is calling the waiter'}`).join(' · ');
+    const theatre = isTheatre(latest.current.vendor?.venue_type);
+    const text = fresh.map((r) => `${theatre ? 'Seat' : 'Table'} ${r.table_number} ${r.kind === 'bill' ? 'wants the bill' : theatre ? 'is calling staff' : 'is calling the waiter'}`).join(' · ');
     if (latest.current.soundOn) {
       playOrderChime(1);
-      if (voiceActive()) setTimeout(() => announceRequests(fresh), 900);
+      if (voiceActive()) setTimeout(() => announceRequests(fresh, { theatre }), 900);
     }
     toast.info(text);
     if (document.visibilityState !== 'visible' && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
@@ -200,7 +219,8 @@ export function LiveOrdersProvider({ children }) {
     setSoundReady(true);
     playOrderChime(1);
     if (voiceActive()) setTimeout(() => speakSample(), 900);
-    toast.success(voiceActive() ? "Sound is on. You'll hear a chime, the table and the dishes for every new order." : "Sound is on. You'll hear a chime for every new order.");
+    const place = placeWord(latest.current.vendor?.venue_type).toLowerCase();
+    toast.success(voiceActive() ? `Sound is on. You'll hear a chime, the ${place} and the dishes for every new order.` : "Sound is on. You'll hear a chime for every new order.");
     if (typeof Notification !== 'undefined' && Notification.permission === 'default') Notification.requestPermission().catch(() => {});
   }, [toast]);
 

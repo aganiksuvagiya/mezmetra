@@ -1,6 +1,7 @@
 import PDFDocument from 'pdfkit';
 import { amountInWords, taxLines } from '../../../shared/bill.js';
 import { PAYMENT_LABELS } from './paymentLabels.js';
+import { placeWord } from '../../../shared/venue.js';
 
 export { amountInWords };
 
@@ -91,7 +92,7 @@ export function writeReceipt(res, { vendor, order }) {
   const facts = [
     ['BILL NO.', `#${order.number}`],
     ['DATE AND TIME', formatDate(order.paid_at ?? order.created_at, vendor.timezone)],
-    ['TABLE', order.table_number],
+    [placeWord(vendor.venue_type).toUpperCase(), order.table_number],
     ['PAYMENT', PAYMENT_LABELS[order.payment_method] ?? 'Cash'],
   ];
   const shares = [0.17, 0.33, 0.2, 0.3];

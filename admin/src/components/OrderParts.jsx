@@ -10,13 +10,14 @@ const PILL = {
   ready: ['bg-emerald-50 text-emerald-700', 'Ready'],
   completed: ['bg-slate-100 text-slate-700', 'Completed'],
   cancelled: ['bg-red-50 text-red-700', 'Cancelled'],
+  awaiting: ['bg-amber-50 text-amber-800', 'Waiting for payment'], // a theatre order that is not in the kitchen yet
 };
 
 export const stageOf = (order) => (order.status === 'accepted' ? (order.ready_at ? 'ready' : 'preparing') : order.status);
 
 /** The coloured stage label of an order (Pending, Preparing, Ready, Completed, Cancelled). */
 export function StagePill({ order, className }) {
-  const [tone, label] = PILL[stageOf(order)] ?? ['bg-slate-100 text-slate-700', order.status];
+  const [tone, label] = PILL[order.awaiting_payment ? 'awaiting' : stageOf(order)] ?? ['bg-slate-100 text-slate-700', order.status];
   return <span className={cx('shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold', tone, className)}>{label}</span>;
 }
 

@@ -11,6 +11,7 @@ import { api, apiUrl } from '../../lib/api.js';
 import { slug } from '../../lib/format.js';
 import { downloadUrl, useAction, useBlobUrl } from '../../lib/hooks.js';
 import { buildQrCard } from '../../lib/qrCard.js';
+import { usePlace } from '../../lib/usePlace.js';
 
 /**
  * One table's printable card: restaurant, "scan to order", QR code, table number and the Raavora credit. The preview is the very
@@ -18,7 +19,9 @@ import { buildQrCard } from '../../lib/qrCard.js';
  */
 export default function QrModal({ table, onClose, onChanged }) {
   const { vendor } = useAuth();
-  const codeOn = (vendor?.table_code_mode ?? 'off') !== 'off'; // the table code is printed on the card unless the restaurant has switched it off
+  const { theatre, word, lower } = usePlace();
+  // The table code is printed on the card unless the restaurant has switched it off; a theatre's seats have none.
+  const codeOn = !theatre && (vendor?.table_code_mode ?? 'off') !== 'off';
   // The table's link, and a counter that fetches the picture again once the link is replaced.
   const [link, setLink] = useState({ url: table.qr_url, version: 0 });
   const [replacing, setReplacing] = useState(false);
@@ -40,6 +43,7 @@ export default function QrModal({ table, onClose, onChanged }) {
       tableCode: codeOn ? code : null,
       color: vendor?.theme?.primary,
       logoSrc: vendor?.logo_url ? apiUrl(vendor.logo_url) : null,
+      place: word,
     })
       .then((blob) => {
         if (cancelled) return;
@@ -51,15 +55,15 @@ export default function QrModal({ table, onClose, onChanged }) {
       cancelled = true;
       if (made) URL.revokeObjectURL(made);
     };
-  }, [qr.url, vendor?.name, vendor?.theme?.primary, vendor?.logo_url, codeOn, code, table.number]);
+  }, [qr.url, vendor?.name, vendor?.theme?.primary, vendor?.logo_url, codeOn, code, table.number, word]);
 
   const loading = qr.loading || (qr.url && !card.url && !card.error);
   const error = qr.error || card.error;
 
   return (
     <Modal
-      title={`QR code · Table ${table.number}`}
-      description="Print this card and place it on the table. Diners scan the code to open your menu."
+      title={`QR code · ${word} ${table.number}`}
+      description={`Print this card and place it on the ${lower}. Diners scan the code to open your menu.`}
       size="sm"
       onClose={onClose}
       footer={
@@ -67,10 +71,10 @@ export default function QrModal({ table, onClose, onChanged }) {
           <Button variant="secondary" onClick={onClose}>
             Close
           </Button>
-          <Button variant="secondary" disabled={!qr.url} onClick={() => downloadUrl(qr.url, `table-${slug(table.number)}-qr-only.png`)}>
+          <Button variant="secondary" disabled={!qr.url} onClick={() => downloadUrl(qr.url, `${lower}-${slug(table.number)}-qr-only.png`)}>
             QR only
           </Button>
-          <Button icon={DownloadIcon} disabled={!card.url} onClick={() => downloadUrl(card.url, `table-${slug(table.number)}-card.png`)}>
+          <Button icon={DownloadIcon} disabled={!card.url} onClick={() => downloadUrl(card.url, `${lower}-${slug(table.number)}-card.png`)}>
             Download card
           </Button>
         </>
@@ -83,7 +87,7 @@ export default function QrModal({ table, onClose, onChanged }) {
               <Spinner size={18} /> Loading…
             </span>
           )}
-          {card.url && <img src={card.url} alt={`Printable card for table ${table.number}`} className="w-full" />}
+          {card.url && <img src={card.url} alt={`Printable card for ${lower} ${table.number}`} className="w-full" />}
           {error && !loading && <ErrorState error={error} onRetry={qr.retry} title="Couldn't prepare the card" className="py-4" />}
         </div>
         {codeOn && (
@@ -118,8 +122,8 @@ export default function QrModal({ table, onClose, onChanged }) {
         </button>
         <ConfirmDialog
           open={replacing}
-          title={`New QR code for table ${table.number}?`}
-          message="The printed card on the table stops working at once, and so does every photo of it. Print the new card right away."
+          title={`New QR code for ${lower} ${table.number}?`}
+          message={`The printed card on the ${lower} stops working at once, and so does every photo of it. Print the new card right away.`}
           confirmLabel="Make new QR code"
           cancelLabel="Keep this one"
           onCancel={() => setReplacing(false)}
@@ -132,7 +136,7 @@ export default function QrModal({ table, onClose, onChanged }) {
             onChanged?.();
           }}
         />
-        {!table.is_active && <p className="text-center text-xs font-medium text-amber-800">This table is switched off, so the code won&rsquo;t take orders until you turn it back on.</p>}
+        {!table.is_active && <p className="text-center text-xs font-medium text-amber-800">This {lower} is switched off, so the code won&rsquo;t take orders until you turn it back on.</p>}
       </div>
     </Modal>
   );

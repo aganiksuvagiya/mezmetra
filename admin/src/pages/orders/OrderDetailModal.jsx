@@ -5,6 +5,7 @@ import ConfirmDialog from '../../components/ConfirmDialog.jsx';
 import { Alert, ErrorState } from '../../components/EmptyState.jsx';
 import { CloseIcon, InfoIcon, PrinterIcon, ReceiptIcon } from '../../components/icons.jsx';
 import Modal from '../../components/Modal.jsx';
+import { StagePill } from '../../components/OrderParts.jsx';
 import SidePanel from '../../components/SidePanel.jsx';
 import { Skeleton } from '../../components/Spinner.jsx';
 import { useToast } from '../../components/Toast.jsx';
@@ -15,6 +16,7 @@ import { billOfOrder, printBill } from '../../lib/billSlip.js';
 import { printOrderSlips } from '../../lib/orderSlip.js';
 import { useFmt } from '../../lib/useFmt.js';
 import OrderTimeline from './OrderTimeline.jsx';
+import { usePlace } from '../../lib/usePlace.js';
 
 // Online payments the admin can give back from the order screen (cash is handed back by staff).
 const REFUNDABLE = ['razorpay', 'phonepe'];
@@ -83,13 +85,14 @@ function MoneyNotices({ order, fmt }) {
 }
 
 function OrderBody({ order, fmt }) {
+  const place = usePlace();
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center gap-2">
-        <StatusBadge status={order.status} ready={Boolean(order.ready_at)} />
+        {order.awaiting_payment ? <StagePill order={order} /> : <StatusBadge status={order.status} ready={Boolean(order.ready_at)} />}
         <PaymentBadge status={order.payment_status} method={order.payment_method} />
         <span className="text-sm text-slate-600">
-          Table <strong className="font-semibold text-slate-900">{order.table_number}</strong>
+          {place.word} <strong className="font-semibold text-slate-900">{order.table_number}</strong>
         </span>
         <span className="text-sm text-slate-500">· Placed {fmt.dateTime(order.created_at)}</span>
         {order.table_code_verified && (
@@ -132,7 +135,7 @@ function OrderBody({ order, fmt }) {
       </Section>
 
       {order.note && (
-        <Section title="Note from the table">
+        <Section title={`Note from the ${place.lower}`}>
           <p className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700">{order.note}</p>
         </Section>
       )}
@@ -261,7 +264,7 @@ export default function OrderDetailModal({ orderId, onClose, onChanged, docked =
   let footer = null;
   if (order) {
     const main = [];
-    if (order.status === 'pending') {
+    if (order.status === 'pending' && !order.awaiting_payment) {
       main.push(
         <Button key="accept" size="lg" busy={pending === 'accept'} disabled={busy} onClick={() => setStatus('accepted', `Order #${num} accepted.`)}>
           Accept order
@@ -270,7 +273,7 @@ export default function OrderDetailModal({ orderId, onClose, onChanged, docked =
     }
     if (active && !paid && cashOffered) {
       main.push(
-        <Button key="cash" size="lg" variant={order.status === 'accepted' ? 'primary' : 'secondary'} disabled={busy} onClick={() => setConfirm('cash')}>
+        <Button key="cash" size="lg" variant={order.status === 'accepted' || order.awaiting_payment ? 'primary' : 'secondary'} disabled={busy} onClick={() => setConfirm('cash')}>
           Record cash payment
         </Button>,
       );
@@ -296,6 +299,12 @@ export default function OrderDetailModal({ orderId, onClose, onChanged, docked =
     if (main.length || order.receipt_url || active || canCancel || canRefund || waitingForPayment) {
       footer = (
         <div className="@container grid w-full gap-2.5">
+          {order.awaiting_payment && (
+            <p className="flex items-center justify-center gap-1.5 text-center text-sm font-medium text-slate-600">
+              <InfoIcon size={16} className="shrink-0 text-slate-400" />
+              Waiting for the payment. The order goes to the kitchen once it is paid.
+            </p>
+          )}
           {waitingForPayment && (
             <p className="flex items-center justify-center gap-1.5 text-sm font-medium text-slate-600">
               <InfoIcon size={16} className="text-slate-400" />
@@ -303,8 +312,8 @@ export default function OrderDetailModal({ orderId, onClose, onChanged, docked =
             </p>
           )}
           {main.length > 0 && <div className={main.length > 1 ? 'grid grid-cols-1 gap-2.5 @[26rem]:grid-cols-2 [&>button]:w-full' : '[&>button]:w-full'}>{main}</div>}
-          {active && (
-            <Button variant="secondary" icon={PrinterIcon} onClick={() => printOrderSlips([order], { restaurant: vendor?.name, timeZone: vendor?.timezone })} className="w-full">
+          {active && !order.awaiting_payment && (
+            <Button variant="secondary" icon={PrinterIcon} onClick={() => printOrderSlips([order], { restaurant: vendor?.name, timeZone: vendor?.timezone, venueType: vendor?.venue_type })} className="w-full">
               Print order slip
             </Button>
           )}
@@ -361,7 +370,7 @@ export default function OrderDetailModal({ orderId, onClose, onChanged, docked =
       <ConfirmDialog
         open={confirm === 'cancel'}
         title={`Cancel order #${num}?`}
-        message="The order will be marked cancelled and the table will see it as cancelled. This can’t be undone."
+        message="The order will be marked cancelled and the diner will see it as cancelled. This can’t be undone."
         confirmLabel="Cancel order"
         cancelLabel="Keep order"
         onCancel={() => setConfirm(null)}

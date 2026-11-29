@@ -10,6 +10,7 @@ import { api, apiUrl } from '../lib/api.js';
 import LogoCard from '../components/LogoCard.jsx';
 import { cx } from '../lib/cx.js';
 import { useAction, useDocumentTitle } from '../lib/hooks.js';
+import { usePlace } from '../lib/usePlace.js';
 
 const PRESETS = [
   { id: 'teal', name: 'Teal & Saffron', primary: '#2f6f62', accent: '#e8872a' },
@@ -203,6 +204,7 @@ function SampleDishes({ style, brand, link, tint }) {
 
 /** What the customer menu will look like in the chosen design, with the chosen colours, drawn from the very same tokens the customer app uses. */
 function PhonePreview({ theme, design, restaurant, logo }) {
+  const { theatre } = usePlace();
   const { brand, accent } = buildTheme(theme);
   const style = styleOf(design);
   const t = style.tokens;
@@ -246,7 +248,7 @@ function PhonePreview({ theme, design, restaurant, logo }) {
               <span className="grid size-8 shrink-0 place-items-center text-sm font-extrabold text-white" style={{ background: brand[700], borderRadius: t.radius.xl }}>{initial}</span>
             )}
             <p className="mt-1.5 max-w-full truncate text-[19px] font-semibold leading-tight" style={{ color: t.ink }}>{restaurant}</p>
-            <p className="mt-1 text-[7px] font-semibold uppercase tracking-[0.18em]" style={{ color: t.inkSoft }}>Table T-01 · Pay at counter</p>
+            <p className="mt-1 text-[7px] font-semibold uppercase tracking-[0.18em]" style={{ color: t.inkSoft }}>{theatre ? 'Seat S1-F12 · Card & online' : 'Table T-01 · Pay at counter'}</p>
             <span className="mt-2 h-px w-10" style={{ background: t.inkSoft, opacity: 0.4 }} />
           </div>
         ) : (
@@ -258,11 +260,11 @@ function PhonePreview({ theme, design, restaurant, logo }) {
             )}
             <div className="min-w-0 flex-1">
               <p className="truncate text-[15px] font-extrabold leading-tight" style={{ color: t.ink }}>{restaurant}</p>
-              <p className="text-[9px] font-semibold" style={{ color: t.inkSoft }}>Pay at counter</p>
+              <p className="text-[9px] font-semibold" style={{ color: t.inkSoft }}>{theatre ? 'Card & online' : 'Pay at counter'}</p>
             </div>
             <span className="inline-flex shrink-0 items-center gap-1 px-2 py-1 text-[9px] font-bold" style={{ background: t.card, color: t.ink, borderRadius: t.chip, boxShadow: `inset 0 0 0 1px ${t.line}` }}>
               <span className="size-1.5 rounded-full bg-emerald-500" />
-              Table T-01
+              {theatre ? 'Seat S1-F12' : 'Table T-01'}
             </span>
           </div>
         )}

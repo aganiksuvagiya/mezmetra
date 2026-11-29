@@ -19,6 +19,7 @@ import { dropRecentOrder, forgetLastOrder, isFinished, recordOrder, tableForOrde
 import { applyTheme } from '../lib/theme';
 import { formatTime } from '../lib/time';
 import { useOrder } from '../lib/useOrder';
+import { isTheatre, placeWord } from '../../../shared/venue.js';
 import { usePageTitle } from '../lib/usePageTitle';
 
 const HEADLINE = {
@@ -27,13 +28,20 @@ const HEADLINE = {
   ready: ['Your order is ready!', 'The kitchen has finished it. It is on its way to your table.'],
   completed: ['Order completed', 'Enjoy your meal!'],
 };
+// Where a theatre says something else.
+const THEATRE_HEADLINE = {
+  awaiting: ['Pay to send your order', 'The kitchen starts as soon as your payment is received.'],
+  ready: ['Your order is ready!', 'The kitchen has finished it. It is on its way to your seat.'],
+  completed: ['Order delivered', 'Enjoy the show!'],
+};
 
 /** What a cancelled order says about the money: a payment can still arrive for it, and then "not charged" would be untrue. */
 function cancelledText(order) {
-  if (order.payment_status === 'paid') return 'This order was cancelled, but your payment reached the restaurant. Please ask a member of staff to return it.';
+  const business = isTheatre(order.vendor?.venue_type) ? 'theatre' : 'restaurant';
+  if (order.payment_status === 'paid') return `This order was cancelled, but your payment reached the ${business}. Please ask a member of staff to return it.`;
   if (order.payment_status === 'refunded') {
     return order.refund_pending
-      ? 'This order was cancelled and the restaurant has started your refund.'
+      ? `This order was cancelled and the ${business} has started your refund.`
       : 'This order was cancelled and your payment was returned.';
   }
   return 'This order was cancelled, so there is nothing to pay. If you think this is a mistake, or money left your account for it, please speak to a member of staff.';
@@ -128,13 +136,18 @@ function OrderView({ orderToken }) {
 
   const cancelled = order.status === 'cancelled';
   const isReady = order.status === 'accepted' && Boolean(order.ready_at);
-  const [headline, sub] = HEADLINE[isReady ? 'ready' : order.status] ?? ['Order update', ''];
+  const theatre = isTheatre(order.vendor.venue_type);
+  const place = placeWord(order.vendor.venue_type);
+  const awaiting = Boolean(order.awaiting_payment);
+  const stage = isReady ? 'ready' : order.status;
+  const [headline, sub] = (theatre && THEATRE_HEADLINE[awaiting ? 'awaiting' : stage]) || HEADLINE[stage] || ['Order update', ''];
+  const payment = <PaymentCard order={order} onPaid={applyOrder} onRefresh={refresh} />;
 
   return (
     <main className="pb-[calc(2rem+env(safe-area-inset-bottom))]">
       <header className="aurora px-5 pb-4 pt-[calc(env(safe-area-inset-top)+1.25rem)]">
         <p className="flex flex-wrap items-center gap-2 text-[13px] font-bold">
-          <span className="glass rounded-full px-3.5 py-1.5 text-ink">{`Table ${order.table_number}`}</span>
+          <span className="glass rounded-full px-3.5 py-1.5 text-ink">{`${place} ${order.table_number}`}</span>
           {order.number != null && <span className="text-ink-soft">{`Order #${order.number}`}</span>}
           {order.created_at && (
             <span className="inline-flex items-center gap-1.5 text-ink-soft">
@@ -182,10 +195,13 @@ function OrderView({ orderToken }) {
                 {sub && <p className="mt-1 text-sm text-ink-soft">{sub}</p>}
               </div>
             </div>
-            <StatusStepper status={order.status} ready={isReady} />
+            <StatusStepper status={order.status} ready={isReady} theatre={theatre} awaiting={awaiting} />
             <p className="mt-4 text-xs text-ink-soft">This page updates automatically - no need to refresh.</p>
           </section>
         )}
+
+        {/* An order that waits for its payment asks for it first. */}
+        {awaiting && payment}
 
         <section aria-labelledby="order-items" className="surface p-4">
           <h2 id="order-items" className="mb-3 font-extrabold text-ink">
@@ -203,7 +219,7 @@ function OrderView({ orderToken }) {
           )}
         </section>
 
-        <PaymentCard order={order} onPaid={applyOrder} onRefresh={refresh} />
+        {!awaiting && payment}
 
         {/* What next: the one main action first, then the two "help" buttons side by side, then (only while it is allowed) the quiet cancel. */}
         <section aria-label="What next" className="space-y-3">
@@ -213,9 +229,9 @@ function OrderView({ orderToken }) {
               Order more
             </LinkButton>
           ) : (
-            <p className="text-center text-sm text-ink-soft">To order more, scan the QR code on your table again.</p>
+            <p className="text-center text-sm text-ink-soft">{`To order more, scan the QR code on your ${place.toLowerCase()} again.`}</p>
           )}
-          {tableToken && !cancelled && <ServiceButtons tableToken={tableToken} grid />}
+          {tableToken && !cancelled && <ServiceButtons tableToken={tableToken} grid theatre={theatre} />}
         </section>
 
         {order.can_cancel && <CancelOrder order={order} onCancelled={applyOrder} onRefresh={refresh} />}

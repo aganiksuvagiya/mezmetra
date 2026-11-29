@@ -21,6 +21,8 @@ import { useFmt } from '../lib/useFmt.js';
 import QrModal from './tables/QrModal.jsx';
 import TableBillModal from './tables/TableBillModal.jsx';
 import TableFormModal from './tables/TableFormModal.jsx';
+import Seats from './tables/Seats.jsx';
+import { usePlace } from '../lib/usePlace.js';
 
 const ALL = 'all';
 const TABS = [
@@ -36,7 +38,12 @@ function orderStages(table) {
   return [table.new_orders && `${table.new_orders} new`, preparing && `${preparing} preparing`, table.ready_orders && `${table.ready_orders} ready`].filter(Boolean).join(' · ');
 }
 
+/** Tables for a restaurant; a theatre has seats, far more of them, laid out by screen and row. */
 export default function Tables() {
+  return usePlace().theatre ? <Seats /> : <RestaurantTables />;
+}
+
+function RestaurantTables() {
   useDocumentTitle('Tables');
   const toast = useToast();
   const fmt = useFmt();

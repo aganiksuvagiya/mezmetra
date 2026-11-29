@@ -1,5 +1,6 @@
 import PDFDocument from 'pdfkit';
 import { PAYMENT_LABELS } from './paymentLabels.js';
+import { placeWord } from '../../../shared/venue.js';
 
 // The built-in PDF fonts have no rupee glyph, so amounts are printed as "Rs 399.00" (same as receipts).
 const money = (rupees) => `Rs ${Number(rupees).toFixed(2)}`;
@@ -60,7 +61,7 @@ export function writeReportPdf(res, report) {
     ['No.', 36, 'left'],
     ['Placed', 74, 'left'],
     ['Paid', 74, 'left'],
-    ['Table', 48, 'left'],
+    [placeWord(vendor.venue_type), 48, 'left'],
     ['Status', 62, 'left'],
     ['Payment', 90, 'left'],
     ['Total', 71, 'right'],

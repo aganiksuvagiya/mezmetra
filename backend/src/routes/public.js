@@ -21,6 +21,7 @@ import { itemOut, loadOptionGroups, loadPaymentNotes, loadOrderItems, logoUrl, p
 import { markAttemptPaid } from '../lib/onlinePayments.js';
 import { guardedTry } from '../lib/rateLimit.js';
 import { settleOpenAttempts } from '../lib/reconcile.js';
+import { isTheatre, placeWord } from '../../../shared/venue.js';
 
 const QR_TOKEN = /^[a-f0-9]{32}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -66,7 +67,7 @@ export function publicRouter(db, { orderLimiter, payLimiter, checkLimiter, guard
   const tableByToken = async (q, token) => {
     if (!QR_TOKEN.test(token)) throw notFound('Table');
     const { rows } = await q.query(
-      `SELECT t.*, v.name AS vendor_name, v.currency, v.tax_percent, v.theme_primary, v.theme_accent, v.theme_style, v.has_logo, v.logo_version, v.suspended_at, v.table_code_mode
+      `SELECT t.*, v.name AS vendor_name, v.currency, v.tax_percent, v.theme_primary, v.theme_accent, v.theme_style, v.has_logo, v.logo_version, v.suspended_at, v.table_code_mode, v.venue_type
          FROM dining_tables t JOIN vendors v ON v.id = t.vendor_id
         WHERE t.qr_token = $1`,
       [token],
@@ -74,8 +75,10 @@ export function publicRouter(db, { orderLimiter, payLimiter, checkLimiter, guard
     if (!rows[0]) throw notFound('Table');
     // A restaurant the platform owner suspended takes no orders, from any of its tables.
     if (rows[0].suspended_at) {
-      throw conflict('TABLE_UNAVAILABLE', "This restaurant isn't taking orders right now. Please ask a member of staff.");
+      throw conflict('TABLE_UNAVAILABLE', `This ${isTheatre(rows[0].venue_type) ? 'theatre' : 'restaurant'} isn't taking orders right now. Please ask a member of staff.`);
     }
+    // A seat sticker carries no code: a theatre's orders are paid before the kitchen sees them, which keeps fake ones out.
+    if (isTheatre(rows[0].venue_type)) rows[0].table_code_mode = 'off';
     return rows[0];
   };
 
@@ -85,13 +88,14 @@ export function publicRouter(db, { orderLimiter, payLimiter, checkLimiter, guard
   };
 
   // What a diner can use: the restaurant must have switched the method on AND the product must offer it (config.paymentMethods).
-  const optionsFrom = (s) => ({
-    cash: config.paymentMethods.has('cash') && (s ? s.cash_enabled : true),
+  // A theatre's diners pay online: cash would have to be collected seat by seat, in the dark, before the kitchen could start.
+  const optionsFrom = (s, venueType) => ({
+    cash: !isTheatre(venueType) && config.paymentMethods.has('cash') && (s ? s.cash_enabled : true),
     razorpay: config.paymentMethods.has('razorpay') && Boolean(s?.razorpay_enabled) && razorpayReady(s),
     phonepe: config.paymentMethods.has('phonepe') && Boolean(s && GATEWAYS.phonepe.enabled(s) && GATEWAYS.phonepe.configured(s)),
   });
 
-  const paymentOptions = async (q, vendorId) => optionsFrom(await paymentSettings(q, vendorId));
+  const paymentOptions = async (q, vendorId, venueType) => optionsFrom(await paymentSettings(q, vendorId), venueType);
 
   /** A suspended restaurant takes no new payments either, also not for an order placed before it was suspended. */
   const assertOpen = async (vendorId) => {
@@ -136,13 +140,13 @@ export function publicRouter(db, { orderLimiter, payLimiter, checkLimiter, guard
   const publicOrder = async (q, order) => {
     const [items, vendor, settings, notes] = await Promise.all([
       loadOrderItems(q, [order.id]),
-      q.query(`SELECT id, name, currency, theme_primary, theme_accent, theme_style, has_logo, logo_version FROM vendors WHERE id = $1`, [order.vendor_id]),
+      q.query(`SELECT id, name, currency, venue_type, theme_primary, theme_accent, theme_style, has_logo, logo_version FROM vendors WHERE id = $1`, [order.vendor_id]),
       paymentSettings(q, order.vendor_id),
       loadPaymentNotes(q, [order.id]),
     ]);
     return publicOrderOut(order, items.get(order.id) ?? [], {
-      vendor: { name: vendor.rows[0].name, currency: vendor.rows[0].currency, theme: themeOut(vendor.rows[0]), logo_url: logoUrl(vendor.rows[0]) },
-      payment_options: optionsFrom(settings),
+      vendor: { name: vendor.rows[0].name, currency: vendor.rows[0].currency, venue_type: vendor.rows[0].venue_type, theme: themeOut(vendor.rows[0]), logo_url: logoUrl(vendor.rows[0]) },
+      payment_options: optionsFrom(settings, vendor.rows[0].venue_type),
       can_cancel: (await cancelBlocker(q, order)) === null,
       // A second payment arrived for this order and the restaurant has not given it back yet.
       second_payment: (notes.get(order.id)?.extras ?? []).some((p) => p.status === 'paid'),
@@ -172,12 +176,12 @@ export function publicRouter(db, { orderLimiter, payLimiter, checkLimiter, guard
           ORDER BY i.is_featured DESC, i.id`,
         [table.vendor_id],
       ),
-      paymentOptions(db, table.vendor_id),
+      paymentOptions(db, table.vendor_id, table.venue_type),
     ]);
     const groups = await loadOptionGroups(db, items.rows.map((i) => i.id));
     res.json({
       data: {
-        vendor: { name: table.vendor_name, currency: table.currency, tax_percent: Number(table.tax_percent), theme: themeOut(table), logo_url: logoUrl(table, table.vendor_id) },
+        vendor: { name: table.vendor_name, currency: table.currency, venue_type: table.venue_type, tax_percent: Number(table.tax_percent), theme: themeOut(table), logo_url: logoUrl(table, table.vendor_id) },
         table: { number: table.number, code_mode: table.table_code_mode },
         payment_options: payment,
         categories: categories.rows,
@@ -235,7 +239,9 @@ export function publicRouter(db, { orderLimiter, payLimiter, checkLimiter, guard
   router.post('/t/:token/requests', orderLimiter, async (req, res) => {
     const { kind } = parse(requestSchema, req.body ?? {});
     const table = await tableByToken(db, req.params.token);
-    if (!table.is_active) throw conflict('TABLE_UNAVAILABLE', 'This table is not taking requests right now. Please ask a member of staff.');
+    if (!table.is_active) throw conflict('TABLE_UNAVAILABLE', `This ${placeWord(table.venue_type).toLowerCase()} is not taking requests right now. Please ask a member of staff.`);
+    // A seat has no running bill: every order is paid on its own.
+    if (isTheatre(table.venue_type) && kind === 'bill') throw conflict('NOT_AVAILABLE', 'Bills are not brought to seats. Pay for your order here, or call a member of staff.');
     const inserted = await db.query(
       `INSERT INTO service_requests (vendor_id, table_id, kind) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING RETURNING id`,
       [table.vendor_id, table.id, kind],
@@ -253,7 +259,7 @@ export function publicRouter(db, { orderLimiter, payLimiter, checkLimiter, guard
       db.tx(async (t) => {
         const table = await tableByToken(t, req.params.token);
         if (!table.is_active) {
-          throw conflict('TABLE_UNAVAILABLE', 'This table is not taking orders right now. Please ask a member of staff.');
+          throw conflict('TABLE_UNAVAILABLE', `This ${placeWord(table.venue_type).toLowerCase()} is not taking orders right now. Please ask a member of staff.`);
         }
 
         if (key) {
@@ -262,10 +268,10 @@ export function publicRouter(db, { orderLimiter, payLimiter, checkLimiter, guard
         }
 
         // Only a payment method the restaurant currently offers can be chosen (e.g. not "counter" once cash is switched off).
-        const offered = optionsFrom(await paymentSettings(t, table.vendor_id));
+        const offered = optionsFrom(await paymentSettings(t, table.vendor_id), table.venue_type);
         const available = [offered.cash && 'counter', (offered.razorpay || offered.phonepe) && 'online'].filter(Boolean);
         if (available.length === 0) {
-          throw conflict('PAYMENTS_NOT_SET_UP', "This restaurant hasn't finished setting up payments, so it can't take orders yet. Please ask a member of staff.");
+          throw conflict('PAYMENTS_NOT_SET_UP', `This ${isTheatre(table.venue_type) ? 'theatre' : 'restaurant'} hasn't finished setting up payments, so it can't take orders yet. Please ask a member of staff.`);
         }
         const payPref = body.pay_pref ?? available[0];
         if (body.pay_pref && !available.includes(body.pay_pref)) {
@@ -349,7 +355,7 @@ export function publicRouter(db, { orderLimiter, payLimiter, checkLimiter, guard
           [table.id],
         );
         if (Number(waiting.rows[0].n) >= config.maxOpenOrdersPerTable) {
-          throw conflict('TOO_MANY_OPEN_ORDERS', 'This table already has many orders waiting. Please ask a member of staff.');
+          throw conflict('TOO_MANY_OPEN_ORDERS', `This ${placeWord(table.venue_type).toLowerCase()} already has many orders waiting. Please ask a member of staff.`);
         }
 
         const tax = Math.round((subtotal * Number(table.tax_percent)) / 100);
@@ -359,9 +365,9 @@ export function publicRouter(db, { orderLimiter, payLimiter, checkLimiter, guard
           await t.query(`UPDATE vendors SET next_order_no = next_order_no + 1 WHERE id = $1 RETURNING next_order_no - 1 AS n`, [table.vendor_id])
         ).rows[0].n;
         const { rows } = await t.query(
-          `INSERT INTO orders (vendor_id, table_id, table_number, idempotency_key, pay_pref, subtotal_paise, tax_paise, total_paise, note, table_code_verified, order_no)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING *`,
-          [table.vendor_id, table.id, table.number, key, payPref, subtotal, tax, subtotal + tax, body.note, codeVerified, orderNo],
+          `INSERT INTO orders (vendor_id, table_id, table_number, idempotency_key, pay_pref, subtotal_paise, tax_paise, total_paise, note, table_code_verified, order_no, pay_first)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING *`,
+          [table.vendor_id, table.id, table.number, key, payPref, subtotal, tax, subtotal + tax, body.note, codeVerified, orderNo, isTheatre(table.venue_type)],
         );
         for (const l of lines) {
           await t.query(
@@ -558,7 +564,7 @@ export function publicRouter(db, { orderLimiter, payLimiter, checkLimiter, guard
           ...creds,
           amountPaise: order.total_paise,
           name: s.vendor_name.slice(0, 40),
-          description: `Table ${order.table_number}`,
+          description: `${order.pay_first ? 'Seat' : 'Table'} ${order.table_number}`,
           notes: { order_token: order.public_token },
           closeBy: Math.floor(Date.now() / 1000) + QR_LIFETIME_HOURS * 3600 - 60,
         });

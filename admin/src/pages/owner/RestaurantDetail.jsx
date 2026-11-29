@@ -15,6 +15,7 @@ import { ACTIVITY_LABELS, activityNote } from './activity.js';
 import EditRestaurantDialog from './EditRestaurantDialog.jsx';
 import SuspendDialog from './SuspendDialog.jsx';
 import { Avatar, buttonClass, Figures, Label, Panel, Row, Section } from './ui.jsx';
+import { placeWord } from '../../../../shared/venue.js';
 
 const WAYS = { cash: 'Pay at counter', razorpay: 'Razorpay', phonepe: 'PhonePe' };
 
@@ -263,7 +264,7 @@ export default function RestaurantDetail() {
                         key={`${o.number}-${o.created_at}`}
                         title={
                           <>
-                            #{o.number} <span className="k-l2 font-normal">Table {o.table_number}</span>
+                            #{o.number} <span className="k-l2 font-normal">{placeWord(d.venue_type)} {o.table_number}</span>
                           </>
                         }
                         sub={fmt.dateTime(o.created_at)}

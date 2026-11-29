@@ -29,7 +29,7 @@ const phonepe = {
       merchantOrderId: providerOrderId,
       amountPaise: order.total_paise,
       returnUrl,
-      message: `Table ${order.table_number}`,
+      message: `${order.pay_first ? 'Seat' : 'Table'} ${order.table_number}`, // only theatre orders are pay-first
     });
     return { type: 'redirect', url: r.redirectUrl };
   },

@@ -2,13 +2,14 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { config } from '../config.js';
 import { record } from '../lib/audit.js';
-import { conflict, notFound, parse } from '../lib/errors.js';
+import { HttpError, conflict, notFound, parse } from '../lib/errors.js';
 import { GATEWAYS, isRedirectGateway } from '../lib/gateways.js';
 import { toRupees } from '../lib/money.js';
 import { closeOpenQrs } from '../lib/onlinePayments.js';
 import { writeReceipt } from '../lib/receipt.js';
 import { settleOpenAttempts } from '../lib/reconcile.js';
 import { refundByStaff } from '../lib/refunds.js';
+import { inKitchen } from '../lib/orderState.js';
 import { adminOrderOut, loadOrderItems, loadPaymentNotes } from '../lib/serialize.js';
 
 const listSchema = z.object({
@@ -17,8 +18,12 @@ const listSchema = z.object({
   q: z.string().trim().max(30).optional(),
   table_id: z.coerce.number().int().positive().optional(), // only this table's orders
   page: z.coerce.number().int().min(1).default(1),
-  per_page: z.coerce.number().int().min(1).max(100).default(20),
+  // Up to 100 a page; the open orders may be asked for all at once (the kitchen screen must not lose any in a rush).
+  per_page: z.coerce.number().int().min(1).max(500).default(20),
 });
+
+// Filters that show what is waiting on the staff: an order still waiting for its payment is not among them.
+const KITCHEN_FILTERS = ['active', 'pending', 'preparing', 'ready'];
 
 const statusSchema = z.object({ status: z.enum(['accepted', 'completed', 'cancelled']) });
 
@@ -70,6 +75,7 @@ export function ordersRouter(db) {
 
   router.get('/', async (req, res) => {
     const q = parse(listSchema, req.query);
+    if (q.per_page > 100 && q.status !== 'active') throw new HttpError(400, 'VALIDATION_ERROR', 'per_page: Number must be less than or equal to 100');
     const where = ['o.vendor_id = $1'];
     const params = [req.vendorId];
     if (q.status === 'active') where.push(`o.status IN ('pending', 'accepted')`);
@@ -80,6 +86,7 @@ export function ordersRouter(db) {
       params.push(q.status);
       where.push(`o.status = $${params.length}`);
     }
+    if (KITCHEN_FILTERS.includes(q.status)) where.push(inKitchen('o'));
     if (q.payment) {
       params.push(q.payment);
       where.push(`o.payment_status = $${params.length}`);
@@ -135,7 +142,7 @@ export function ordersRouter(db) {
     const { table_id: tableId } = parse(listSchema.pick({ table_id: true }), req.query);
     const { rows } = await db.query(
       `SELECT count(*) AS total,
-              count(*) FILTER (WHERE status = 'pending') AS pending,
+              count(*) FILTER (WHERE status = 'pending' AND ${inKitchen()}) AS pending,
               count(*) FILTER (WHERE status = 'accepted' AND ready_at IS NULL) AS preparing,
               count(*) FILTER (WHERE status = 'accepted' AND ready_at IS NOT NULL) AS ready,
               count(*) FILTER (WHERE status = 'completed') AS completed,
@@ -160,6 +167,9 @@ export function ordersRouter(db) {
       const current = await lockOrder(t, req);
       if (!(TRANSITIONS[current.status] ?? []).includes(status)) {
         throw conflict('INVALID_TRANSITION', `This order is ${current.status}; it cannot be marked ${status}.`);
+      }
+      if (status === 'accepted' && current.pay_first && current.payment_status === 'unpaid') {
+        throw conflict('PAYMENT_REQUIRED', 'This order is waiting for its payment. Record the payment first, then it goes to the kitchen.');
       }
       if (status === 'completed' && current.payment_status !== 'paid') {
         throw conflict('PAYMENT_REQUIRED', 'Record the payment before completing this order.');
@@ -280,7 +290,7 @@ export function ordersRouter(db) {
     const order = await loadOne(db, req.params.id, req.vendorId);
     if (order.payment_status !== 'paid') throw conflict('NOT_PAID', 'A receipt is available once the order is paid.');
     const { rows } = await db.query(
-      `SELECT name, timezone, theme_primary, tax_percent, bill_name, bill_address, gstin, fssai, bill_contact FROM vendors WHERE id = $1`,
+      `SELECT name, timezone, theme_primary, tax_percent, venue_type, bill_name, bill_address, gstin, fssai, bill_contact FROM vendors WHERE id = $1`,
       [req.vendorId],
     );
     // A PDF can hold a JPEG or PNG picture only.

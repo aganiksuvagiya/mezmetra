@@ -3,6 +3,7 @@
 import { amountInWords, taxLines } from '../../../shared/bill.js';
 import { METHOD_LABEL } from './payments.js';
 import { escapeHtml, printPage } from './print.js';
+import { placeWord } from '../../../shared/venue.js';
 
 const plain = (rupees) => Number(rupees).toFixed(2);
 
@@ -94,7 +95,7 @@ tbody tr:first-child td { padding-top: 1.5mm; }
 footer { border-top: 1px dashed #000; padding-top: 2mm; }
 </style></head><body>
 <header><h1>${escapeHtml(vendor.bill_name || vendor.name || '')}</h1>${head}<h2>${vendor.gstin ? 'Tax Invoice' : 'Bill'}</h2></header>
-<section><div class="row"><span>Memo# ${escapeHtml(bill.numbers.join(', '))}</span><span>${time}&nbsp; ${date}</span></div><div>Table: ${escapeHtml(bill.table)}</div></section>
+<section><div class="row"><span>Memo# ${escapeHtml(bill.numbers.join(', '))}</span><span>${time}&nbsp; ${date}</span></div><div>${placeWord(vendor.venue_type)}: ${escapeHtml(bill.table)}</div></section>
 <section><table><thead><tr><th>Product</th><th>Qty</th><th>Rate</th><th>Amount</th></tr></thead><tbody>${rows}</tbody></table></section>
 <section><div class="row"><span>Sub Total</span><span>${plain(bill.subtotal)}</span></div>${taxes}</section>
 <section><div class="total"><span>Total Qty: ${quantity}&nbsp; Amt:</span><b>${plain(bill.total)}</b></div><p>(${amountInWords(bill.total)})</p>${pay}</section>

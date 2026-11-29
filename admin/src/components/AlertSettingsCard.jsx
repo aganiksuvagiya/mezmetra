@@ -7,6 +7,7 @@ import { useLiveOrders } from '../context/LiveOrdersContext.jsx';
 import { readVoicePrefs, speakSample, speechSupported, VOICE_LANGS, VOICE_SPEEDS, voicesFor, writeVoicePrefs } from '../lib/orderAlert.js';
 import { readAutoSlip, writeAutoSlip } from '../lib/orderSlip.js';
 import { PAPER_WIDTHS, readPaperWidth, writePaperWidth } from '../lib/print.js';
+import { usePlace } from '../lib/usePlace.js';
 
 /** Voices arrive a moment after the page opens (browsers announce them with an event), so re-read the list when they do. */
 function useVoicesLoaded() {
@@ -23,6 +24,7 @@ function useVoicesLoaded() {
 
 /** The sound and voice for new orders. Choices apply immediately and are kept on this device (every device has its own voices). */
 export default function AlertSettingsCard() {
+  const place = usePlace();
   const { sound } = useLiveOrders();
   const [prefs, setPrefs] = useState(readVoicePrefs);
   const [autoSlip, setAutoSlip] = useState(readAutoSlip);
@@ -50,7 +52,7 @@ export default function AlertSettingsCard() {
 
         <SwitchField
           label="Print an order slip for every new order"
-          description="A kitchen ticket with the table, dishes and notes, without prices. Your browser shows its print window each time; Chrome started with kiosk printing prints straight away."
+          description={`A kitchen ticket with the ${place.lower}, dishes and notes, without prices. Your browser shows its print window each time; Chrome started with kiosk printing prints straight away.`}
           checked={autoSlip}
           onChange={(on) => {
             writeAutoSlip(on);
@@ -78,7 +80,7 @@ export default function AlertSettingsCard() {
         <SwitchField
           label="Read new orders out loud"
           description={
-            supported ? 'Says the table and each dish with its quantity after the chime, like “New order. Table 3. 1 Tea, 2 Samosa.”' : 'This browser cannot read text out loud, so you will only hear the chime.'
+            supported ? `Says the ${place.lower} and each dish with its quantity after the chime, like “New order. ${place.word} ${place.theatre ? 'F 12' : '3'}. 1 Tea, 2 Samosa.”` : 'This browser cannot read text out loud, so you will only hear the chime.'
           }
           checked={supported && prefs.on}
           disabled={!supported}
@@ -126,7 +128,7 @@ export default function AlertSettingsCard() {
             )}
 
             <div className="flex flex-wrap items-center gap-3 rounded-xl bg-slate-50 p-3">
-              <Button variant="secondary" onClick={() => speakSample(prefs)}>
+              <Button variant="secondary" onClick={() => speakSample(prefs, { theatre: place.theatre })}>
                 Test voice
               </Button>
               <p className="min-w-0 flex-1 basis-48 text-xs text-slate-500">Plays a made-up order so you can hear the chosen voice and speed.</p>

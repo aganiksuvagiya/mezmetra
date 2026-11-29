@@ -242,7 +242,7 @@ export function platformRouter(db) {
     const found = await db.query(`${SELECT_RESTAURANTS} WHERE v.id = $1`, [id]);
     if (!found.rows[0]) throw notFound('Restaurant');
     const [profile, settings, revenue, categories, recent, activity] = await Promise.all([
-      db.query(`SELECT timezone, currency, tax_percent FROM vendors WHERE id = $1`, [id]),
+      db.query(`SELECT timezone, currency, tax_percent, venue_type FROM vendors WHERE id = $1`, [id]),
       db.query(`SELECT * FROM vendor_payment_settings WHERE vendor_id = $1`, [id]),
       db.query(`SELECT COALESCE(sum(total_paise), 0) AS paise FROM orders WHERE vendor_id = $1 AND payment_status = 'paid' AND created_at >= now() - interval '30 days'`, [id]),
       db.query(`SELECT count(*) AS n FROM categories WHERE vendor_id = $1`, [id]),
@@ -267,6 +267,7 @@ export function platformRouter(db) {
         timezone: profile.rows[0].timezone,
         currency: profile.rows[0].currency,
         tax_percent: Number(profile.rows[0].tax_percent),
+        venue_type: profile.rows[0].venue_type,
         categories: Number(categories.rows[0].n),
         revenue_30d: toRupees(Number(revenue.rows[0].paise)),
         payment,

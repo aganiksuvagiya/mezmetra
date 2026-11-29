@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { toRupees } from '../lib/money.js';
 import { loadOrderItems, photoUrl } from '../lib/serialize.js';
 import { methodsFor } from '../lib/paymentLabels.js';
+import { inKitchen } from '../lib/orderState.js';
 
 const WEEKLY_DAYS = 7;
 const WINDOW_DAYS = 30;
@@ -27,7 +28,7 @@ export function dashboardRouter(db) {
       // Orders placed today (cancelled ones are not counted), in the restaurant's own calendar day.
       db.query(
         `SELECT count(*) AS n FROM orders
-          WHERE vendor_id = $1 AND status <> 'cancelled' AND (created_at AT TIME ZONE $2)::date = (now() AT TIME ZONE $2)::date`,
+          WHERE vendor_id = $1 AND status <> 'cancelled' AND ${inKitchen()} AND (created_at AT TIME ZONE $2)::date = (now() AT TIME ZONE $2)::date`,
         [vendorId, tz],
       ),
       // The average paid order over the same window as the payment split and top sellers.
@@ -40,12 +41,12 @@ export function dashboardRouter(db) {
         `SELECT count(*) FILTER (WHERE status = 'pending') AS pending,
                 count(*) FILTER (WHERE status = 'accepted' AND ready_at IS NULL) AS preparing,
                 count(*) FILTER (WHERE status = 'accepted' AND ready_at IS NOT NULL) AS ready
-           FROM orders WHERE vendor_id = $1`,
+           FROM orders WHERE vendor_id = $1 AND ${inKitchen()}`,
         [vendorId],
       ),
       db.query(
         `SELECT id, order_no, table_number, status, payment_status, total_paise, created_at, ready_at
-           FROM orders WHERE vendor_id = $1 ORDER BY created_at DESC, id DESC LIMIT ${LATEST}`,
+           FROM orders WHERE vendor_id = $1 AND ${inKitchen()} ORDER BY created_at DESC, id DESC LIMIT ${LATEST}`,
         [vendorId],
       ),
       db.query(

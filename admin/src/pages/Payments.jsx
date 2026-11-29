@@ -11,6 +11,7 @@ import { useToast } from '../components/Toast.jsx';
 import { api, splitFieldErrors } from '../lib/api.js';
 import { useAction, useDocumentTitle, useQuery } from '../lib/hooks.js';
 import { methodsAvailable } from '../lib/payments.js';
+import { usePlace } from '../lib/usePlace.js';
 
 const KEY_ID_RE = /^rzp_(test|live)_[A-Za-z0-9]{6,40}$/;
 const PP_ID_RE = /^[A-Za-z0-9_.-]{4,80}$/;
@@ -71,7 +72,8 @@ function PaymentsForm({ settings, onSaved }) {
 
   // Only the ways of paying the product offers right now are shown.
   const avail = methodsAvailable(settings);
-  const showCash = avail.has('cash');
+  const { theatre } = usePlace();
+  const showCash = avail.has('cash') && !theatre; // a theatre's diners pay online only
   const showRazorpay = avail.has('razorpay');
   const showPhonepe = avail.has('phonepe');
 
@@ -233,6 +235,12 @@ function PaymentsForm({ settings, onSaved }) {
     <form onSubmit={submit} noValidate className="space-y-4 sm:space-y-6">
       {formError && <Alert>{formError}</Alert>}
 
+      {theatre && (
+        <Alert tone="info">
+          A theatre takes online payment only: an order reaches the kitchen once it is paid, so keep Razorpay or PhonePe switched on. Cash is not offered to
+          people ordering; your staff can still record cash on an order.
+        </Alert>
+      )}
       <Card as="section" aria-labelledby="methods">
         <CardHeader
           id="methods"

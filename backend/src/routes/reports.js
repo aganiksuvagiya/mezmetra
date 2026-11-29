@@ -5,6 +5,8 @@ import { toCsv } from '../lib/csv.js';
 import { toRupees } from '../lib/money.js';
 import { writeReportPdf } from '../lib/reportPdf.js';
 import { methodsFor } from '../lib/paymentLabels.js';
+import { inKitchen } from '../lib/orderState.js';
+import { placeWord } from '../../../shared/venue.js';
 
 // Sales reports for the restaurant's accountant. Days are the restaurant's own calendar days (its time zone).
 // "Money received" is counted on the day the payment was recorded, exactly like the dashboard; the order list shows every
@@ -25,7 +27,7 @@ export function reportsRouter(db) {
 
   async function loadReport(vendorId, query) {
     const { from: qFrom, to: qTo } = parse(rangeSchema, query);
-    const { rows: v } = await db.query(`SELECT name, timezone FROM vendors WHERE id = $1`, [vendorId]);
+    const { rows: v } = await db.query(`SELECT name, timezone, venue_type FROM vendors WHERE id = $1`, [vendorId]);
     const vendor = v[0];
     const today = (await db.query(`SELECT (now() AT TIME ZONE $1)::date::text AS d`, [vendor.timezone])).rows[0].d;
     const from = qFrom ?? qTo ?? today;
@@ -42,7 +44,7 @@ export function reportsRouter(db) {
               (o.payment_status = 'paid' AND (o.paid_at AT TIME ZONE $4)::date BETWEEN $2::date AND $3::date) AS paid_in_range,
               (SELECT string_agg(oi.quantity::text || ' x ' || oi.name, '; ' ORDER BY oi.id) FROM order_items oi WHERE oi.order_id = o.id) AS items
          FROM orders o
-        WHERE o.vendor_id = $1
+        WHERE o.vendor_id = $1 AND ${inKitchen('o')}
           AND ((o.created_at AT TIME ZONE $4)::date BETWEEN $2::date AND $3::date
                OR (o.paid_at AT TIME ZONE $4)::date BETWEEN $2::date AND $3::date)
         ORDER BY o.created_at, o.id
@@ -117,7 +119,7 @@ export function reportsRouter(db) {
         : '';
     const money = (n) => n.toFixed(2);
     const rows = [
-      ['Order no', 'Placed at', 'Paid at', 'Table', 'Status', 'Payment status', 'Payment method', 'Dishes', 'Subtotal', 'Tax', 'Total'],
+      ['Order no', 'Placed at', 'Paid at', placeWord(vendor.venue_type), 'Status', 'Payment status', 'Payment method', 'Dishes', 'Subtotal', 'Tax', 'Total'],
       ...orders.map((o) => [
         o.number,
         stamp(o.created_at),

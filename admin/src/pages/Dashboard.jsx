@@ -15,6 +15,7 @@ import { formatNumber, orderItemsSummary } from '../lib/format.js';
 import { useDocumentTitle, useQuery } from '../lib/hooks.js';
 import { canTakeOrders, METHOD_LABEL } from '../lib/payments.js';
 import { useFmt } from '../lib/useFmt.js';
+import { usePlace } from '../lib/usePlace.js';
 
 const REFRESH_MS = 8000;
 const METHOD_BAR = { cash: 'bg-brand-500', upi: 'bg-violet-500' }; // online gateways share the blue bar
@@ -101,6 +102,7 @@ function PaymentSplit({ methods, days, fmt }) {
 export default function Dashboard() {
   useDocumentTitle('Dashboard');
   const { vendor } = useAuth();
+  const place = usePlace();
   const fmt = useFmt();
   const live = useLiveOrders();
   // Refreshes by itself every few seconds (the same pace as the orders watcher), only while the page is in view.
@@ -190,7 +192,7 @@ export default function Dashboard() {
               <EmptyState
                 icon={QrIcon}
                 title="Waiting for your first order"
-                message="Print the QR codes for your tables so diners can start ordering. New orders and revenue will show up here."
+                message={`Print the QR codes for your ${place.lowers} so diners can start ordering. New orders and revenue will show up here.`}
                 action={
                   <Link to="/tables/qr" className="inline-flex h-10 items-center rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white hover:bg-brand-700">
                     Get QR codes
@@ -229,7 +231,7 @@ export default function Dashboard() {
                 }
               />
               {d.latest_orders.length === 0 ? (
-                <EmptyState icon={OrdersIcon} title="No orders yet" message="Orders placed from your tables will appear here." className="py-10" />
+                <EmptyState icon={OrdersIcon} title="No orders yet" message={`Orders placed from your ${place.lowers} will appear here.`} className="py-10" />
               ) : (
                 <ul className="divide-y divide-slate-100">
                   {d.latest_orders.map((o) => (
@@ -237,12 +239,12 @@ export default function Dashboard() {
                       <Link
                         to={`/orders?order=${o.id}`}
                         className="flex items-center gap-3 px-4 py-3 hover:bg-slate-50 sm:px-5"
-                        aria-label={`Order ${o.number}, table ${o.table_number}, ${o.status}, ${o.payment_status}, ${fmt.money(o.total)}`}
+                        aria-label={`Order ${o.number}, ${place.lower} ${o.table_number}, ${o.status}, ${o.payment_status}, ${fmt.money(o.total)}`}
                       >
                         <OrderThumb order={o} className="size-14" iconSize={22} />
                         <div className="min-w-0 flex-1">
                           <p className="truncate font-semibold text-slate-900">
-                            #{o.number} <span className="font-normal text-slate-500">· Table {o.table_number}</span>
+                            #{o.number} <span className="font-normal text-slate-500">· {place.word} {o.table_number}</span>
                           </p>
                           <p className="line-clamp-1 text-sm text-slate-500">{orderItemsSummary(o.items)}</p>
                           <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-400">

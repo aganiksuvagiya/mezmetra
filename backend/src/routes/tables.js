@@ -4,10 +4,12 @@ import QRCode from 'qrcode';
 import { z } from 'zod';
 import { config } from '../config.js';
 import { record } from '../lib/audit.js';
-import { conflict, notFound, parse } from '../lib/errors.js';
+import { HttpError, conflict, notFound, parse } from '../lib/errors.js';
 import { closeOpenQrs } from '../lib/onlinePayments.js';
 import { forgetAll } from '../lib/rateLimit.js';
 import { settleOpenAttempts } from '../lib/reconcile.js';
+import { inKitchen } from '../lib/orderState.js';
+import { isTheatre } from '../../../shared/venue.js';
 import { loadOrderItems, tableOut } from '../lib/serialize.js';
 import { toRupees } from '../lib/money.js';
 
@@ -24,6 +26,23 @@ const createSchema = z.object({
   is_active: fields.is_active.default(true),
 });
 const patchSchema = z.object(fields).partial();
+
+// A theatre's seats are made a block at a time: every seat number of a run of rows, for one screen.
+const MOST_SEATS_AT_ONCE = 600; // also the most stickers in one print
+const rowLetter = z.string().trim().toUpperCase().regex(/^[A-Z]$/, 'Use one letter, like A');
+const seatNo = z.number().int().min(1, 'Seat numbers start at 1').max(999);
+const bulkSchema = z.object({
+  area: z.string().trim().min(1, 'Name the screen').max(40),
+  // Put before every seat number ("S1" gives S1-A1), so the same row and seat can exist in more than one screen.
+  prefix: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{0,8}$/, 'Use up to 8 letters or digits').default(''),
+  row_from: rowLetter,
+  row_to: rowLetter,
+  seat_from: seatNo,
+  seat_to: seatNo,
+});
+const areaSchema = z.object({ area: z.string().trim().min(1).max(40) });
+// Seats in the order people count them: F2 before F10.
+const byNumber = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
 
 const listSchema = z.object({
   area: z.string().trim().max(40).optional(),
@@ -46,7 +65,9 @@ const SELECT = `
              count(*) FILTER (WHERE o.status = 'accepted' AND o.ready_at IS NOT NULL) AS ready_orders,
              COALESCE(sum(o.total_paise) FILTER (WHERE o.payment_status = 'unpaid' AND o.status <> 'cancelled'), 0) AS unpaid_paise
         FROM orders o
-       WHERE o.vendor_id = t.vendor_id AND o.table_id = t.id
+       WHERE o.vendor_id = t.vendor_id AND o.table_id = t.id AND ${inKitchen('o')}
+         -- only open orders are looked at (this matches the index orders_open_by_table_idx)
+         AND (o.status IN ('pending', 'accepted') OR (o.payment_status = 'unpaid' AND o.status <> 'cancelled'))
     ) s ON true`;
 
 export function tablesRouter(db) {
@@ -88,6 +109,69 @@ export function tablesRouter(db) {
     res.json({ data: rows.map((r) => r.area) });
   });
 
+  const assertTheatre = async (vendorId) => {
+    const { rows } = await db.query(`SELECT venue_type FROM vendors WHERE id = $1`, [vendorId]);
+    if (!isTheatre(rows[0]?.venue_type)) throw conflict('NOT_A_THEATRE', 'Seats are added in blocks for theatres only. Choose Theatre in Settings first.');
+  };
+
+  // A block of seats at once. Seats that exist already are left as they are.
+  router.post('/bulk', async (req, res) => {
+    const body = parse(bulkSchema, req.body);
+    await assertTheatre(req.vendorId);
+    if (body.row_to < body.row_from) throw new HttpError(400, 'VALIDATION_ERROR', 'row_to: The last row comes before the first');
+    if (body.seat_to < body.seat_from) throw new HttpError(400, 'VALIDATION_ERROR', 'seat_to: The last seat comes before the first');
+    const rowsWanted = body.row_to.charCodeAt(0) - body.row_from.charCodeAt(0) + 1;
+    const wanted = rowsWanted * (body.seat_to - body.seat_from + 1);
+    if (wanted > MOST_SEATS_AT_ONCE) {
+      throw new HttpError(400, 'VALIDATION_ERROR', `seat_to: That is ${wanted} seats. Add at most ${MOST_SEATS_AT_ONCE} at a time`);
+    }
+    const numbers = [];
+    for (let r = 0; r < rowsWanted; r += 1) {
+      const row = String.fromCharCode(body.row_from.charCodeAt(0) + r);
+      for (let seat = body.seat_from; seat <= body.seat_to; seat += 1) numbers.push(`${body.prefix ? `${body.prefix}-` : ''}${row}${seat}`);
+    }
+    const { rowCount } = await db.query(
+      `INSERT INTO dining_tables (vendor_id, number, capacity, area, code)
+       SELECT $1, s.number, 1, $2, s.code FROM unnest($3::text[], $4::text[]) AS s(number, code)
+       ON CONFLICT DO NOTHING`,
+      [req.vendorId, body.area, numbers, numbers.map(randomCode)],
+    );
+    res.status(201).json({ data: { created: rowCount, already_there: wanted - rowCount } });
+  });
+
+  // A whole screen's seats at once (to undo a block made by mistake). Orders already placed stay in the history.
+  router.post('/remove-area', async (req, res) => {
+    const { area } = parse(areaSchema, req.body);
+    await assertTheatre(req.vendorId);
+    const busy = await db.query(
+      `SELECT count(*) AS n FROM orders o JOIN dining_tables t ON t.id = o.table_id
+        WHERE t.vendor_id = $1 AND t.area = $2 AND o.status IN ('pending', 'accepted') AND ${inKitchen('o')}`,
+      [req.vendorId, area],
+    );
+    if (Number(busy.rows[0].n) > 0) throw conflict('SCREEN_BUSY', 'This screen has orders that are not finished. Finish them first.');
+    const { rowCount } = await db.query(`DELETE FROM dining_tables WHERE vendor_id = $1 AND area = $2`, [req.vendorId, area]);
+    if (!rowCount) throw notFound('Screen');
+    await record(db, 'seats.removed', { vendorId: req.vendorId, actor: req.vendorEmail, detail: { screen: area, seats: rowCount } });
+    res.json({ data: { removed: rowCount } });
+  });
+
+  // The QR codes of many seats (or tables) in one answer, for a printed sheet of stickers. Switched-off ones are left out.
+  router.get('/qr-sheet', async (req, res) => {
+    const { area } = parse(areaSchema.partial(), req.query);
+    const { rows } = await db.query(
+      `SELECT id, number, area, qr_token FROM dining_tables WHERE vendor_id = $1 AND is_active AND ($2::text IS NULL OR area = $2)`,
+      [req.vendorId, area ?? null],
+    );
+    if (rows.length > MOST_SEATS_AT_ONCE) {
+      throw new HttpError(400, 'TOO_MANY', `That is ${rows.length} codes. Print one screen at a time (at most ${MOST_SEATS_AT_ONCE}).`);
+    }
+    rows.sort((a, b) => byNumber.compare(a.area, b.area) || byNumber.compare(a.number, b.number));
+    const data = await Promise.all(
+      rows.map(async (t) => ({ id: t.id, number: t.number, area: t.area, svg: await QRCode.toString(qrLink(t.qr_token), { type: 'svg', margin: 0, errorCorrectionLevel: 'Q' }) })),
+    );
+    res.set('Cache-Control', 'private, no-store').json({ data });
+  });
+
   router.post('/', async (req, res) => {
     const body = parse(createSchema, req.body);
     const { rows } = await db.query(
@@ -126,7 +210,9 @@ export function tablesRouter(db) {
   // --- The table's running bill: every order of this table that is not paid yet (and not cancelled), added up. -----------------
   const openOrders = (q, tableId, vendorId, { lock = false } = {}) =>
     q.query(
-      `SELECT * FROM orders WHERE table_id = $1 AND vendor_id = $2 AND payment_status = 'unpaid' AND status <> 'cancelled' ORDER BY id${lock ? ' FOR UPDATE' : ''}`,
+      // An order that must be paid first (a theatre's) is never part of a bill: nothing was served for it, and the next show's
+      // audience sits in the same seat.
+      `SELECT * FROM orders WHERE table_id = $1 AND vendor_id = $2 AND payment_status = 'unpaid' AND status <> 'cancelled' AND NOT pay_first ORDER BY id${lock ? ' FOR UPDATE' : ''}`,
       [tableId, vendorId],
     );
 

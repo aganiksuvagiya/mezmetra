@@ -4,6 +4,7 @@ import { useToast } from './Toast.jsx';
 import { BellIcon, CheckIcon, ReceiptIcon } from './icons.jsx';
 import { useLiveOrders } from '../context/LiveOrdersContext.jsx';
 import { timeAgo } from '../lib/format.js';
+import { usePlace } from '../lib/usePlace.js';
 
 const KIND = {
   waiter: { label: 'Waiter', icon: BellIcon },
@@ -17,6 +18,7 @@ const KIND = {
  */
 export default function RequestsBanner() {
   const { requests, resolveRequest } = useLiveOrders();
+  const place = usePlace();
   const toast = useToast();
   const [busyId, setBusyId] = useState(null);
 
@@ -51,6 +53,7 @@ export default function RequestsBanner() {
         {requests.map((r) => {
           const kind = KIND[r.kind] ?? KIND.waiter;
           const Icon = kind.icon;
+          const label = place.theatre && r.kind === 'waiter' ? 'Staff' : kind.label;
           const busy = busyId === r.id;
           return (
             <li key={r.id} className="shrink-0">
@@ -58,14 +61,14 @@ export default function RequestsBanner() {
                 type="button"
                 onClick={() => done(r.id)}
                 disabled={busyId !== null}
-                aria-label={`${kind.label} for table ${r.table_number}: mark done`}
+                aria-label={`${label} for ${place.lower} ${r.table_number}: mark done`}
                 title="Tap when it is handled"
                 className="group inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white pl-3 pr-1.5 text-sm transition-colors hover:bg-slate-50 disabled:opacity-60"
               >
                 <Icon size={16} className="shrink-0 text-amber-600" />
                 <span className="font-semibold text-slate-900">{r.table_number}</span>
                 <span className="text-slate-500">
-                  {kind.label} · {timeAgo(r.created_at)}
+                  {label} · {timeAgo(r.created_at)}
                 </span>
                 <span className="grid size-7 place-items-center rounded-lg bg-emerald-50 text-emerald-700 group-hover:bg-emerald-100">
                   {busy ? <Spinner /> : <CheckIcon size={16} />}

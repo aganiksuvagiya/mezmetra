@@ -36,10 +36,13 @@ export function fitPage(page, width) {
   return length;
 }
 
-/** Opens the device's print window for a complete HTML page, written into a hidden frame so the screen stays as it is. */
-export function printPage(html, title) {
+/**
+ * Opens the device's print window for a complete HTML page, written into a hidden frame so the screen stays as it is. A `sheet`
+ * is a document that sets its own full-size pages (stickers on A4); anything else is a slip on the receipt paper.
+ */
+export function printPage(html, title, { sheet = false } = {}) {
   if (typeof document === 'undefined') return false;
-  const width = readPaperWidth();
+  const width = sheet ? 210 : readPaperWidth();
   const frame = document.createElement('iframe');
   frame.title = title;
   frame.setAttribute('aria-hidden', 'true');
@@ -52,11 +55,14 @@ export function printPage(html, title) {
   page.close();
   const view = frame.contentWindow;
   view.addEventListener('afterprint', () => setTimeout(() => frame.remove(), 1000), { once: true });
-  setTimeout(() => {
-    fitPage(page, width);
+  const open = () => {
+    if (!sheet) fitPage(page, width);
     view.focus();
     view.print();
-  }, 150);
+  };
+  // A sheet can hold hundreds of pictures: print once they are all drawn.
+  if (sheet) Promise.all([...page.images].map((image) => image.decode().catch(() => {}))).then(open);
+  else setTimeout(open, 150);
   setTimeout(() => frame.remove(), 5 * 60_000); // in case the browser never says it has finished
   return true;
 }

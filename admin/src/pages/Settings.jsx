@@ -17,6 +17,8 @@ import { api, splitFieldErrors } from '../lib/api.js';
 import { changedFields } from '../lib/forms.js';
 import { formatDateTime } from '../lib/format.js';
 import { useAction, useDocumentTitle } from '../lib/hooks.js';
+import VenueCard from '../components/VenueCard.jsx';
+import { usePlace } from '../lib/usePlace.js';
 
 function timeZoneList(current) {
   let zones = [];
@@ -43,6 +45,8 @@ const toPayload = (v) => ({ name: v.name.trim(), tax_percent: Number(v.tax_perce
 export default function Settings() {
   useDocumentTitle('Settings');
   const { vendor, updateVendor, logout } = useAuth();
+  const { theatre } = usePlace();
+  const business = theatre ? 'theatre' : 'restaurant';
   const toast = useToast();
   const [run, busy] = useAction();
   const listId = useId();
@@ -65,7 +69,7 @@ export default function Settings() {
   const validate = () => {
     const next = {};
     const name = values.name.trim();
-    if (name.length < 2) next.name = 'Enter your restaurant name (at least 2 characters).';
+    if (name.length < 2) next.name = `Enter your ${business} name (at least 2 characters).`;
     else if (name.length > 100) next.name = 'Keep the name under 100 characters.';
     const tax = values.tax_percent.trim();
     if (!/^\d{1,3}(\.\d{1,2})?$/.test(tax) || Number(tax) > 100) next.tax_percent = 'Enter a percentage from 0 to 100, like 5 or 12.5.';
@@ -106,10 +110,10 @@ export default function Settings() {
 
   const restaurantCard = (
     <Card as="section" aria-labelledby="restaurant">
-      <CardHeader id="restaurant" title="Restaurant" description="Shown on the bill and the diner's menu." />
+      <CardHeader id="restaurant" title={theatre ? 'Theatre' : 'Restaurant'} description="Shown on the bill and the diner's menu." />
       <form onSubmit={submit} noValidate className="space-y-4 p-4 sm:p-5">
         {formError && <Alert>{formError}</Alert>}
-        <Input label="Restaurant name" value={values.name} onChange={set('name')} error={errors.name} required maxLength={100} autoComplete="organization" />
+        <Input label={theatre ? 'Theatre name' : 'Restaurant name'} value={values.name} onChange={set('name')} error={errors.name} required maxLength={100} autoComplete="organization" />
         <Input
           label="Tax percent"
           value={values.tax_percent}
@@ -168,14 +172,16 @@ export default function Settings() {
   // how it is run on the right (alerts, the kitchen's login, your password). One column on a phone.
   return (
     <div className="@container">
-      <PageHeader title="Settings" description="Your restaurant’s details." />
+      <PageHeader title="Settings" description={`Your ${business}’s details.`} />
 
       <div className="grid items-start gap-3 @xl:gap-4 @4xl:grid-cols-2">
         <div className="min-w-0 space-y-3 @xl:space-y-4">
           <LogoCard />
           {restaurantCard}
           <BillDetailsCard />
-          <TableCodeCard />
+          <VenueCard />
+          {/* A seat has no code: a theatre's orders are paid before the kitchen sees them. */}
+          {!theatre && <TableCodeCard />}
         </div>
         <div className="min-w-0 space-y-3 @xl:space-y-4">
           <AlertSettingsCard />

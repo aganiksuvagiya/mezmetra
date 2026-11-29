@@ -22,6 +22,8 @@ import { useClampPage, useDebouncedValue, useDocumentTitle, useMediaQuery, useQu
 import { paidVia } from '../lib/payments.js';
 import { useFmt } from '../lib/useFmt.js';
 import OrderDetailModal from './orders/OrderDetailModal.jsx';
+import { usePlace } from '../lib/usePlace.js';
+import { byNumber } from '../lib/seats.js';
 
 const ATTENTION = { paid_twice: 'Paid twice', cancelled_paid: 'Cancelled but paid', refund_failed: 'Refund failed', refund_unconfirmed: 'Refund not confirmed' };
 
@@ -62,6 +64,7 @@ function moneyNotice(order) {
 }
 
 function OrderCard({ order, fresh, fmt, onOpen, selected }) {
+  const place = usePlace();
     return (
     <li className={cx('rounded-2xl', fresh && 'animate-flash')}>
       <button
@@ -82,7 +85,7 @@ function OrderCard({ order, fresh, fmt, onOpen, selected }) {
             <StagePill order={order} />
           </span>
           <span className="mt-0.5 truncate text-sm text-slate-600">
-            Table {order.table_number}
+            {place.word} {order.table_number}
             {order.table_code_verified && <span className="text-emerald-700"> · Code verified</span>}
           </span>
           <span className="line-clamp-1 text-sm text-slate-500">{orderItemsSummary(order.items)}</span>
@@ -113,6 +116,7 @@ function OrderCard({ order, fresh, fmt, onOpen, selected }) {
 
 export default function Orders() {
   useDocumentTitle('Orders');
+  const place = usePlace();
   const toast = useToast();
   const fmt = useFmt();
   const live = useLiveOrders();
@@ -205,7 +209,7 @@ export default function Orders() {
         const addedIds = added.map((o) => o.id);
         setFresh((prev) => new Set([...prev, ...addedIds]));
         if (tab === 'active' || tab === 'all' || tab === 'pending') {
-          toast.info(added.length === 1 ? `New order #${added[0].number} from table ${added[0].table_number}.` : `${added.length} new orders.`);
+          toast.info(added.length === 1 ? `New order #${added[0].number} from ${place.lower} ${added[0].table_number}.` : `${added.length} new orders.`);
         }
         setTimeout(
           () =>
@@ -230,7 +234,8 @@ export default function Orders() {
   };
 
   const tabs = TAB_VALUES.map((value) => ({ value, label: TAB_LABELS[value], count: counts.data ? counts.data[COUNT_KEY[value]] : undefined }));
-  const [emptyTitle, emptyMessage] = EMPTY[tab];
+  const [emptyTitle, restaurantMessage] = EMPTY[tab];
+  const emptyMessage = restaurantMessage.replace('your tables', `your ${place.lowers}`);
 
   const docked = Boolean(selectedId) && split;
   useReserveSidePanelSpace(docked); // the page narrows to make room for the panel
@@ -274,7 +279,7 @@ export default function Orders() {
             {attention.data.map((a) => (
               <li key={`${a.kind}-${a.order_id}-${a.amount}`}>
                 <button type="button" onClick={() => openOrder(a.order_id)} className="text-left font-semibold underline underline-offset-2">
-                  {ATTENTION[a.kind] ?? 'Check'}: order #{a.order_number} · Table {a.table_number} · {fmt.money(a.amount)}
+                  {ATTENTION[a.kind] ?? 'Check'}: order #{a.order_number} · {place.word} {a.table_number} · {fmt.money(a.amount)}
                 </button>
               </li>
             ))}
@@ -296,15 +301,15 @@ export default function Orders() {
             setPage(1);
           }}
           maxLength={30}
-          placeholder="Search by table or order #"
-          label="Search orders by table or order number"
+          placeholder={`Search by ${place.lower} or order #`}
+          label={`Search orders by ${place.lower} or order number`}
           className="@xl:w-full @xl:max-w-md"
         />
-        <FilterSelect label="Table" value={tableId ?? ''} onChange={(e) => setView({ table: Number(e.target.value) || null })} className="@xl:w-56">
-          <option value="">All tables</option>
-          {(tables.data ?? []).map((t) => (
+        <FilterSelect label={place.word} value={tableId ?? ''} onChange={(e) => setView({ table: Number(e.target.value) || null })} className="@xl:w-56">
+          <option value="">All {place.lowers}</option>
+          {[...(tables.data ?? [])].sort((a, b) => byNumber(a.number, b.number)).map((t) => (
             <option key={t.id} value={t.id}>
-              Table {t.number}
+              {place.word} {t.number}
               {t.open_orders > 0 ? ` (${t.open_orders} open)` : ''}
             </option>
           ))}
@@ -338,7 +343,7 @@ export default function Orders() {
             <EmptyState
               icon={OrdersIcon}
               title={term ? 'No orders match' : emptyTitle}
-              message={term ? `Nothing found for “${term}”. Try a table number or order number.` : tableId ? `Showing table ${tableName ?? ''} only.` : emptyMessage}
+              message={term ? `Nothing found for “${term}”. Try a ${place.lower} number or order number.` : tableId ? `Showing ${place.lower} ${tableName ?? ''} only.` : emptyMessage}
               action={
                 term ? (
                   <Button variant="secondary" onClick={() => setSearch('')}>
@@ -346,7 +351,7 @@ export default function Orders() {
                   </Button>
                 ) : tableId ? (
                   <Button variant="secondary" onClick={() => setView({ table: null })}>
-                    Show all tables
+                    Show all {place.lowers}
                   </Button>
                 ) : undefined
               }

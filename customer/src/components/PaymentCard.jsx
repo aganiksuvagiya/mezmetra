@@ -9,6 +9,7 @@ import { loadRazorpay, PaymentScriptError } from '../lib/razorpay';
 import { getItem, removeItem, setItem } from '../lib/storage';
 import { brandColor } from '../lib/theme';
 import { formatTime } from '../lib/time';
+import { placeWord } from '../../../shared/venue.js';
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const retriable = (err) => err instanceof ApiError && (err.status === 0 || err.status >= 500 || err.status === 429);
@@ -332,7 +333,7 @@ export default function PaymentCard({ order, onPaid, onRefresh }) {
         amount: session.amount_paise,
         currency: session.currency,
         name: session.vendor_name,
-        description: `Table ${order.table_number}`,
+        description: `${placeWord(order.vendor?.venue_type)} ${order.table_number}`,
         theme: { color: brandColor() },
         handler: (response) => {
           completed = true;
@@ -381,7 +382,9 @@ export default function PaymentCard({ order, onPaid, onRefresh }) {
         <div className="min-w-0 flex-1">
           <h2 className="text-lg font-extrabold text-ink">{online ? 'Payment due' : 'Please pay at the counter'}</h2>
           <p className="text-sm text-ink-soft">
-            {online
+            {online && order.awaiting_payment
+              ? 'Pay with your phone to send your order to the kitchen.'
+              : online
               ? counterOk
                 ? 'Pay with your phone, or pay at the counter - whichever you prefer.'
                 : 'Pay with your phone. This page updates once your payment is confirmed.'
