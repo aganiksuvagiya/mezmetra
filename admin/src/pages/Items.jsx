@@ -16,6 +16,7 @@ import { useToast } from '../components/Toast.jsx';
 import { api, apiPage, apiUrl } from '../lib/api.js';
 import { cx } from '../lib/cx.js';
 import { useClampPage, useDebouncedValue, useDocumentTitle, useQuery } from '../lib/hooks.js';
+import { usePlace } from '../lib/usePlace.js';
 import { useFmt } from '../lib/useFmt.js';
 import ItemFormModal from './items/ItemFormModal.jsx';
 
@@ -110,6 +111,7 @@ function ItemCard({ item, busy, fmt, onPatch, onEdit, onDelete }) {
 
 export default function Items() {
   useDocumentTitle('Menu items');
+  const place = usePlace();
   const toast = useToast();
   const fmt = useFmt();
   const [search, setSearch] = useState('');
@@ -187,7 +189,7 @@ export default function Items() {
     <div className="@container">
       <PageHeader
         title="Menu items"
-        description="The dishes diners see when they scan a table’s QR code."
+        description={`The dishes diners see when they scan a ${place.lower}’s QR code.`}
         actions={
           <>
             {soldOutCount > 0 && (

@@ -111,7 +111,7 @@ function DeleteDialog({ restaurant, onClose, onDone }) {
       role="alertdialog"
       size="sm"
       title={`Delete ${restaurant.name}?`}
-      description={`This permanently deletes the restaurant and everything of it: ${formatNumber(restaurant.orders_total)} orders, ${formatNumber(restaurant.tables)} tables and ${formatNumber(restaurant.items)} dishes. It cannot be undone.`}
+      description={`This permanently deletes the ${restaurant.venue_type ?? 'restaurant'} and everything of it: ${formatNumber(restaurant.orders_total)} orders, ${formatNumber(restaurant.tables)} ${placeWord(restaurant.venue_type).toLowerCase()}s and ${formatNumber(restaurant.items)} dishes. It cannot be undone.`}
       onClose={onClose}
       dismissible={!busy}
       onSubmit={submit}
@@ -209,6 +209,7 @@ export default function RestaurantDetail() {
                 <h1 className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[1.75rem] font-bold leading-tight tracking-[-0.025em]">
                   <span className="break-words">{d.name}</span>
                   {protectedAccount && <Label tone="blue">Platform owner</Label>}
+                  {d.venue_type === 'theatre' && <Label>Theatre</Label>}
                   <Label tone={suspended ? 'red' : 'green'}>{suspended ? 'Suspended' : 'Active'}</Label>
                 </h1>
                 <p className="k-l2 break-all text-[0.9375rem]">{d.email}</p>
@@ -245,7 +246,7 @@ export default function RestaurantDetail() {
             items={[
               { label: 'Orders · 30 days', value: formatNumber(d.orders_30d), note: `${formatNumber(d.orders_total)} in total` },
               { label: 'Paid · 30 days', value: formatMoney(d.revenue_30d), note: `${formatMoney(d.revenue_total)} in total` },
-              { label: 'Menu', value: formatNumber(d.items), unit: d.items === 1 ? 'dish' : 'dishes', note: `${formatNumber(d.categories)} categories · ${formatNumber(d.tables)} tables` },
+              { label: 'Menu', value: formatNumber(d.items), unit: d.items === 1 ? 'dish' : 'dishes', note: `${formatNumber(d.categories)} categories · ${formatNumber(d.tables)} ${placeWord(d.venue_type).toLowerCase()}s` },
               { label: 'Last order', value: d.last_order_at ? timeAgo(d.last_order_at) : 'None yet', note: d.last_order_at ? fmt.dateTime(d.last_order_at) : 'No orders so far' },
             ]}
           />
@@ -254,7 +255,7 @@ export default function RestaurantDetail() {
             <Section title="Recent orders" hint="Latest 10" className="lg:col-span-2">
               <Panel divided>
                 {d.recent_orders.length === 0 ? (
-                  <p className="k-l2 px-4 py-10 text-center text-[0.9375rem]">No orders yet. Orders from this restaurant&rsquo;s tables will show here.</p>
+                  <p className="k-l2 px-4 py-10 text-center text-[0.9375rem]">No orders yet. Orders from their {placeWord(d.venue_type).toLowerCase()}s will show here.</p>
                 ) : (
                   d.recent_orders.map((o) => {
                     const [st, stText] = ORDER_STATUS[o.status] ?? ['gray', o.status];
@@ -286,7 +287,8 @@ export default function RestaurantDetail() {
               <Section title="Payments" hint="How diners can pay">
                 <Panel divided>
                   {d.payment
-                    .filter((w) => w.offered || w.enabled)
+                    // A theatre's people pay online only, whatever the cash switch says.
+                    .filter((w) => (w.offered || w.enabled) && !(w.key === 'cash' && d.venue_type === 'theatre'))
                     .map((w) => {
                       const [tone, label] = wayState(w);
                       return <Row key={w.key} title={WAYS[w.key]} right={<Label tone={tone}>{label}</Label>} />;

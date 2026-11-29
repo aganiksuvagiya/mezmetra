@@ -9,10 +9,12 @@ import { toRupees } from '../lib/money.js';
 import { razorpayReady } from '../lib/razorpay.js';
 import { isSuperAdminEmail } from '../lib/serialize.js';
 import { clearSecondStep } from './twoFactor.js';
+import { VENUE_TYPES } from '../../../shared/venue.js';
+import { addStarterMenu } from '../lib/starterMenus.js';
 
 // The platform owner's console: every restaurant on the product with enough numbers to see who is active, a page per restaurant
 // (profile, how it takes payments, recent orders, what the owner did to it) and the owner's actions on it: add a restaurant (the only
-// way an account comes to exist), fix its name or email, suspend / reactivate, set a new password and delete it. There is deliberately no "log in as": the owner never gets into a restaurant's admin.
+// way an account comes to exist) as a restaurant or a theatre, fix its name, email or type, suspend / reactivate, set a new password and delete it. There is deliberately no "log in as": the owner never gets into a restaurant's admin.
 // Every action is written to platform_audit.
 // Mounted behind requireAuth + requireActiveVendor + requireSuperAdmin.
 
@@ -29,11 +31,16 @@ const patchSchema = z.object({
   reason: z.string().trim().max(200).optional(),
 });
 
-// What the owner may fix on a restaurant: how it is called and the email it signs in with. (Nothing else of it is the owner's to edit.)
+// What the owner may fix on a restaurant: how it is called, the email it signs in with, and whether it is a restaurant or a theatre
+// (left as it is when not sent). (Nothing else of it is the owner's to edit.)
 const profileSchema = z.object({
   name: z.string().trim().min(2, 'Enter the restaurant name').max(100),
   email: emailField,
+  venue_type: z.enum(VENUE_TYPES).optional(),
 });
+
+// A new customer, who may start with the sample menu of their type.
+const addSchema = newRestaurantSchema.extend({ starter_menu: z.boolean().default(false) });
 
 const activitySchema = z.object({
   action: z.enum(['create', 'update', 'suspend', 'reactivate', 'set_password', 'login_as', 'delete']).optional(),
@@ -62,6 +69,7 @@ const restaurantOut = (r) => ({
   id: r.id,
   name: r.name,
   email: r.email,
+  venue_type: r.venue_type,
   created_at: r.created_at,
   status: r.suspended_at ? 'suspended' : 'active',
   suspended_at: r.suspended_at,
@@ -76,7 +84,7 @@ const restaurantOut = (r) => ({
 });
 
 const SELECT_RESTAURANTS = `
-  SELECT v.id, v.name, v.email, v.created_at, v.suspended_at, v.suspended_reason,
+  SELECT v.id, v.name, v.email, v.venue_type, v.created_at, v.suspended_at, v.suspended_reason,
          (SELECT count(*) FROM dining_tables t WHERE t.vendor_id = v.id) AS tables,
          (SELECT count(*) FROM items i WHERE i.vendor_id = v.id) AS items,
          o.orders_total, o.orders_30d, o.revenue_total_paise, o.last_order_at
@@ -133,11 +141,15 @@ export function platformRouter(db) {
 
   // Add a restaurant: the owner chooses its login (email + a first password) and hands it over. There is no public sign-up.
   router.post('/restaurants', async (req, res) => {
-    const body = parse(newRestaurantSchema, req.body ?? {});
+    const body = parse(addSchema, req.body ?? {});
     const out = await db.tx(async (t) => {
       if (await emailInUse(t, body.email)) throw conflict('EMAIL_TAKEN', 'A restaurant with this email already exists.');
       const vendor = await createRestaurantAccount(t, body);
-      await audit(t, req, 'create', vendor);
+      if (body.starter_menu) await addStarterMenu(t, vendor.id, vendor.venue_type);
+      await audit(t, req, 'create', vendor, {
+        ...(vendor.venue_type === 'theatre' && { venue_type: 'theatre' }),
+        ...(body.starter_menu && { starter_menu: true }),
+      });
       const { rows } = await t.query(`${SELECT_RESTAURANTS} WHERE v.id = $1`, [vendor.id]);
       return restaurantOut(rows[0]);
     });
@@ -170,13 +182,13 @@ export function platformRouter(db) {
     res.json({ data: out });
   });
 
-  // Fix a restaurant's name or its login email. Not for a platform owner's account (its email is what makes it the owner), and never to an
+  // Fix a restaurant's name, its login email or its type. Not for a platform owner's account (its email is what makes it the owner), and never to an
   // email that is listed as a platform owner's. Only what really changed is recorded.
   router.post('/restaurants/:id/profile', async (req, res) => {
     const id = restaurantId(req);
     const body = parse(profileSchema, req.body ?? {});
     const out = await db.tx(async (t) => {
-      const { rows } = await t.query(`SELECT id, name, email FROM vendors WHERE id = $1 FOR UPDATE`, [id]);
+      const { rows } = await t.query(`SELECT id, name, email, venue_type FROM vendors WHERE id = $1 FOR UPDATE`, [id]);
       const target = rows[0];
       if (!target) throw notFound('Restaurant');
       if (target.id === req.vendorId || isSuperAdminEmail(target.email)) {
@@ -189,8 +201,10 @@ export function platformRouter(db) {
         if (await emailInUse(t, body.email, { vendorId: target.id })) throw conflict('EMAIL_TAKEN', 'A restaurant with this email already exists.');
         changes.email = { from: target.email, to: body.email };
       }
+      const venueType = body.venue_type ?? target.venue_type;
+      if (venueType !== target.venue_type) changes.venue_type = { from: target.venue_type, to: venueType };
       if (Object.keys(changes).length > 0) {
-        await t.query(`UPDATE vendors SET name = $2, email = $3 WHERE id = $1`, [target.id, body.name, body.email]);
+        await t.query(`UPDATE vendors SET name = $2, email = $3, venue_type = $4 WHERE id = $1`, [target.id, body.name, body.email, venueType]);
         await audit(t, req, 'update', { id: target.id, name: body.name, email: body.email }, { changes });
       }
       const { rows: fresh } = await t.query(`${SELECT_RESTAURANTS} WHERE v.id = $1`, [target.id]);
@@ -242,7 +256,7 @@ export function platformRouter(db) {
     const found = await db.query(`${SELECT_RESTAURANTS} WHERE v.id = $1`, [id]);
     if (!found.rows[0]) throw notFound('Restaurant');
     const [profile, settings, revenue, categories, recent, activity] = await Promise.all([
-      db.query(`SELECT timezone, currency, tax_percent, venue_type FROM vendors WHERE id = $1`, [id]),
+      db.query(`SELECT timezone, currency, tax_percent FROM vendors WHERE id = $1`, [id]),
       db.query(`SELECT * FROM vendor_payment_settings WHERE vendor_id = $1`, [id]),
       db.query(`SELECT COALESCE(sum(total_paise), 0) AS paise FROM orders WHERE vendor_id = $1 AND payment_status = 'paid' AND created_at >= now() - interval '30 days'`, [id]),
       db.query(`SELECT count(*) AS n FROM categories WHERE vendor_id = $1`, [id]),
@@ -267,7 +281,6 @@ export function platformRouter(db) {
         timezone: profile.rows[0].timezone,
         currency: profile.rows[0].currency,
         tax_percent: Number(profile.rows[0].tax_percent),
-        venue_type: profile.rows[0].venue_type,
         categories: Number(categories.rows[0].n),
         revenue_30d: toRupees(Number(revenue.rows[0].paise)),
         payment,

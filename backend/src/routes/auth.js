@@ -6,7 +6,7 @@ import { record } from '../lib/audit.js';
 import { forbidden, HttpError, notFound, parse, suspended, unauthorized } from '../lib/errors.js';
 import { assertStrongPassword, checkOwnPassword, hashPassword, PUBLIC_PASSWORDS } from '../lib/passwords.js';
 import { clientIp, forget, guardedTry } from '../lib/rateLimit.js';
-import { vendorOut } from '../lib/serialize.js';
+import { isSuperAdminEmail, vendorOut } from '../lib/serialize.js';
 import { detectImageMime, IMAGE_TYPES } from '../lib/image.js';
 import { requireActiveVendor, requireAuth, signToken } from '../middleware/auth.js';
 import { twoFactorRouter, useCode } from './twoFactor.js';
@@ -190,6 +190,10 @@ export function vendorRouter(db) {
 
   router.patch('/', async (req, res) => {
     const body = parse(vendorPatchSchema, req.body);
+    // Restaurant or theatre is the platform owner's decision (made in the owner console). Only the owner's own account sets it here.
+    if (body.venue_type !== undefined && !isSuperAdminEmail(req.vendorEmail)) {
+      throw forbidden('Only the MezMitra team can change the type of business. Please ask them.');
+    }
     if (body.timezone) {
       try {
         new Intl.DateTimeFormat('en', { timeZone: body.timezone });

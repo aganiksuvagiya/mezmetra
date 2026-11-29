@@ -6,7 +6,7 @@ const WORDS = new Map(
     // drinks
     chai: 'चाय', tea: 'टी', coffee: 'कॉफ़ी', cappuccino: 'कैपुचीनो', espresso: 'एस्प्रेसो', latte: 'लाते', mocha: 'मोका', filter: 'फ़िल्टर',
     cutting: 'कटिंग', adrak: 'अदरक', ginger: 'जिंजर', elaichi: 'इलायची', kesar: 'केसर', chocolate: 'चॉकलेट', milk: 'मिल्क', shake: 'शेक', milkshake: 'मिल्कशेक',
-    lassi: 'लस्सी', chaas: 'छाछ', soda: 'सोडा', lime: 'लाइम', lemon: 'लेमन', nimbu: 'नींबू', pani: 'पानी', juice: 'जूस', water: 'वॉटर', bottle: 'बॉटल', mineral: 'मिनरल',
+    popcorn: 'पॉपकॉर्न', caramel: 'कैरेमल', nachos: 'नाचोस', drink: 'ड्रिंक', lassi: 'लस्सी', chaas: 'छाछ', soda: 'सोडा', lime: 'लाइम', lemon: 'लेमन', nimbu: 'नींबू', pani: 'पानी', juice: 'जूस', water: 'वॉटर', bottle: 'बॉटल', mineral: 'मिनरल',
     mango: 'मैंगो', orange: 'ऑरेंज', apple: 'एप्पल', pineapple: 'पाइनएप्पल', banana: 'बनाना', strawberry: 'स्ट्रॉबेरी', vanilla: 'वनीला', oreo: 'ओरियो', mojito: 'मोहीतो', cola: 'कोला',
     // snacks and meals
     bun: 'बन', maska: 'मस्का', samosa: 'समोसा', vada: 'वड़ा', pav: 'पाव', bhaji: 'भाजी', khari: 'खारी', biscuit: 'बिस्किट', maggi: 'मैगी', sandwich: 'सैंडविच', toast: 'टोस्ट',

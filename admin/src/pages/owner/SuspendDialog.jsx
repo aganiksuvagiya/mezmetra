@@ -30,7 +30,7 @@ export default function SuspendDialog({ restaurant, onClose, onDone }) {
       role="alertdialog"
       size="sm"
       title={`Suspend ${restaurant.name}?`}
-      description="They won't be able to sign in, and their tables stop taking orders, until you reactivate them. Their data is kept."
+      description={`They won't be able to sign in, and their ${restaurant.venue_type === 'theatre' ? 'seats' : 'tables'} stop taking orders, until you reactivate them. Their data is kept.`}
       onClose={onClose}
       dismissible={!busy}
       onSubmit={submit}

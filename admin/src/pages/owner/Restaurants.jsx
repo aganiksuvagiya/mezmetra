@@ -4,11 +4,12 @@ import { ChevronRightIcon, SearchIcon } from '../../components/icons.jsx';
 import Pagination from '../../components/Pagination.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { api, apiPage } from '../../lib/api.js';
-import { formatMoney, formatNumber, timeAgo } from '../../lib/format.js';
+import { formatMoney, formatNumber, timeAgo, plural } from '../../lib/format.js';
 import { useClampPage, useDebouncedValue, useDocumentTitle, useQuery } from '../../lib/hooks.js';
 import { useFmt } from '../../lib/useFmt.js';
 import AddRestaurantDialog from './AddRestaurantDialog.jsx';
 import { Avatar, buttonClass, Figures, Label, Panel, Segmented, Title } from './ui.jsx';
+import { placeWord } from '../../../../shared/venue.js';
 
 const PER_PAGE = 20;
 
@@ -31,13 +32,14 @@ function RestaurantRow({ r, fmt }) {
           <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span className={`truncate text-[0.9375rem] font-semibold ${suspended ? 'k-l2' : ''}`}>{r.name}</span>
             {r.is_platform_owner && <Label tone="blue">Platform owner</Label>}
+            {r.venue_type === 'theatre' && <Label>Theatre</Label>}
             {suspended && <Label tone="red">Suspended</Label>}
           </p>
           <p className="k-l2 truncate text-[0.8125rem]">{r.email}</p>
           <p className="k-l3 truncate text-[0.8125rem]">
             {suspended
               ? `Suspended ${fmt.dateTime(r.suspended_at)}${r.suspended_reason ? `: ${r.suspended_reason}` : ''}`
-              : `Joined ${fmt.dateTime(r.created_at)} · ${formatNumber(r.tables)} ${r.tables === 1 ? 'table' : 'tables'} · ${formatNumber(r.items)} ${r.items === 1 ? 'dish' : 'dishes'}`}
+              : `Joined ${fmt.dateTime(r.created_at)} · ${plural(r.tables, placeWord(r.venue_type).toLowerCase())} · ${plural(r.items, 'dish', 'dishes')}`}
           </p>
         </div>
         <dl className="hidden gap-4 md:flex">
@@ -95,7 +97,7 @@ export default function Restaurants() {
               Refresh
             </button>
             <button type="button" className={buttonClass.primary} onClick={() => setAdding(true)}>
-              Add restaurant
+              Add customer
             </button>
           </>
         }
@@ -180,7 +182,7 @@ export default function Restaurants() {
             ) : (
               tab === 'all' && (
                 <button type="button" className={`${buttonClass.primary} mt-3`} onClick={() => setAdding(true)}>
-                  Add restaurant
+                  Add customer
                 </button>
               )
             )}

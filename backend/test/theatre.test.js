@@ -50,9 +50,8 @@ const api = (method, path, options) => call(base, method, path, options);
 
 /** A business with one dish and one seat (or table). `online` switches Razorpay on with the fake's keys. */
 async function business(name, { venue = 'theatre', online = true, seat = 'F12', area = 'Screen 1' } = {}) {
-  const vendor = await createRestaurantAccount(db, { name, email: `${name.toLowerCase().replace(/\W+/g, '.')}@mezmitra.test`, password: PASSWORD });
+  const vendor = await createRestaurantAccount(db, { name, email: `${name.toLowerCase().replace(/\W+/g, '.')}@mezmitra.test`, password: PASSWORD, venue_type: venue });
   const token = signToken(vendor.id);
-  if (venue === 'theatre') assert.equal((await api('PATCH', '/api/admin/vendor', { token, body: { venue_type: 'theatre' } })).status, 200);
   if (online) {
     const saved = await api('PUT', '/api/admin/payment-settings', { token, body: { razorpay_enabled: true, razorpay_key_id: KEY, razorpay_key_secret: SECRET, current_password: PASSWORD } });
     assert.equal(saved.status, 200);
@@ -117,12 +116,17 @@ describe('a theatre', () => {
     theatre = await business('Galaxy Cinema');
   });
 
-  it('is chosen in the settings; every business starts as a restaurant', async () => {
+  it('is not for the business itself to change; saving its other settings leaves it as it is', async () => {
     const plain = await business('Plain Cafe', { venue: 'restaurant', online: false });
     assert.equal((await api('GET', '/api/auth/me', { token: plain.token })).body.data.venue_type, 'restaurant');
     assert.equal((await api('GET', '/api/auth/me', { token: theatre.token })).body.data.venue_type, 'theatre');
+    for (const [token, venue_type] of [[plain.token, 'theatre'], [theatre.token, 'restaurant']]) {
+      const refused = await api('PATCH', '/api/admin/vendor', { token, body: { venue_type, name: 'Changed Name' } });
+      assert.equal(refused.status, 403);
+    }
+    const me = (await api('GET', '/api/auth/me', { token: plain.token })).body.data;
+    assert.deepEqual([me.venue_type, me.name], ['restaurant', 'Plain Cafe'], 'nothing of a refused change is saved');
     assert.equal((await api('PATCH', '/api/admin/vendor', { token: plain.token, body: { venue_type: 'stadium' } })).status, 400);
-    // Saving something else leaves it as it is.
     assert.equal((await api('PATCH', '/api/admin/vendor', { token: theatre.token, body: { name: 'Galaxy Cinema' } })).body.data.venue_type, 'theatre');
   });
 
@@ -396,5 +400,114 @@ describe('what staff hear and print at a theatre', () => {
     assert.equal(html.match(/<div class="sticker">/g).length, 50);
     assert.ok(html.includes('Galaxy &amp; Sons') && html.includes('Screen &lt;1&gt;') && html.includes('>A50</p>'));
     assert.ok(!html.includes('<svg'), 'codes are pictures, never markup in the page');
+  });
+});
+
+describe('the platform owner decides what a customer is', () => {
+  let owner;
+  const add = (body) => api('POST', '/api/platform/restaurants', { token: owner, body: { password: 'a-long-enough-password', ...body } });
+  const typeOf = async (id) => (await api('GET', `/api/platform/restaurants/${id}`, { token: owner })).body.data.venue_type;
+
+  before(async () => {
+    config.superAdminEmails.add('theatre.owner@mezmitra.test');
+    const account = await createRestaurantAccount(db, { name: 'Platform', email: 'theatre.owner@mezmitra.test', password: PASSWORD });
+    owner = signToken(account.id);
+  });
+
+  after(() => {
+    config.superAdminEmails.delete('theatre.owner@mezmitra.test');
+  });
+
+  it('choosing restaurant or theatre when adding them; restaurant unless said otherwise', async () => {
+    const hall = await add({ name: 'Owner Cinema', email: 'owner.cinema@mezmitra.test', venue_type: 'theatre' });
+    assert.equal(hall.status, 201);
+    assert.equal(hall.body.data.venue_type, 'theatre');
+    const cafe = await add({ name: 'Owner Cafe', email: 'owner.cafe@mezmitra.test' });
+    assert.equal(cafe.body.data.venue_type, 'restaurant');
+    assert.equal((await add({ name: 'Owner Arena', email: 'owner.arena@mezmitra.test', venue_type: 'stadium' })).status, 400);
+    const listed = (await api('GET', '/api/platform/restaurants?q=owner.c', { token: owner })).body.data;
+    assert.deepEqual(listed.map((r) => [r.name, r.venue_type]).sort(), [['Owner Cafe', 'restaurant'], ['Owner Cinema', 'theatre']]);
+    const login = await api('POST', '/api/auth/login', { body: { email: 'owner.cinema@mezmitra.test', password: 'a-long-enough-password' } });
+    assert.equal(login.body.data.vendor.venue_type, 'theatre');
+  });
+
+  it('and changing it later, which is written in the activity record', async () => {
+    const [cafe] = (await api('GET', '/api/platform/restaurants?q=owner.cafe', { token: owner })).body.data;
+    const profile = (body) => api('POST', `/api/platform/restaurants/${cafe.id}/profile`, { token: owner, body: { name: cafe.name, email: cafe.email, ...body } });
+    assert.equal((await profile({ venue_type: 'theatre' })).body.data.venue_type, 'theatre');
+    assert.equal(await typeOf(cafe.id), 'theatre');
+    // Leaving the type out (an older admin) changes nothing about it.
+    assert.equal((await profile({ name: 'Owner Cafe Two' })).body.data.venue_type, 'theatre');
+    assert.equal((await profile({ venue_type: 'stadium' })).status, 400);
+    const record = (await api('GET', '/api/platform/activity?action=update&q=owner.cafe', { token: owner })).body.data;
+    assert.ok(record.some((a) => a.detail.changes?.venue_type?.from === 'restaurant' && a.detail.changes.venue_type.to === 'theatre'));
+    // Nobody but the owner can use these.
+    const other = await business('Nosy Cafe', { venue: 'restaurant', online: false });
+    assert.equal((await api('POST', `/api/platform/restaurants/${cafe.id}/profile`, { token: other.token, body: { name: 'x y', email: cafe.email, venue_type: 'restaurant' } })).status, 403);
+  });
+
+  it("including the owner's own business, in its own settings", async () => {
+    assert.equal((await api('PATCH', '/api/admin/vendor', { token: owner, body: { venue_type: 'theatre' } })).body.data.venue_type, 'theatre');
+    assert.equal((await api('PATCH', '/api/admin/vendor', { token: owner, body: { venue_type: 'restaurant' } })).body.data.venue_type, 'restaurant');
+  });
+});
+
+describe('a new customer starts with the menu of their type', () => {
+  let owner;
+  const add = (name, body) => api('POST', '/api/platform/restaurants', { token: owner, body: { name, email: `${name.toLowerCase().replace(/\W+/g, '.')}@mezmitra.test`, password: PASSWORD, ...body } });
+  const menuOf = async (id) => {
+    const { rows } = await db.query(
+      `SELECT c.name AS category, i.name, i.price_paise, i.diet, i.is_active FROM items i JOIN categories c ON c.id = i.category_id
+        WHERE i.vendor_id = $1 ORDER BY c.sort_order, i.id`,
+      [id],
+    );
+    return rows;
+  };
+
+  before(async () => {
+    config.superAdminEmails.add('menu.owner@mezmitra.test');
+    owner = signToken((await createRestaurantAccount(db, { name: 'Menus', email: 'menu.owner@mezmitra.test', password: PASSWORD })).id);
+  });
+
+  after(() => {
+    config.superAdminEmails.delete('menu.owner@mezmitra.test');
+  });
+
+  it("a theatre's counter for a theatre, a restaurant's dishes for a restaurant", async () => {
+    const hall = await add('Menu Cinema', { venue_type: 'theatre', starter_menu: true });
+    assert.equal(hall.status, 201);
+    assert.equal(hall.body.data.items, 8);
+    const cinema = await menuOf(hall.body.data.id);
+    assert.deepEqual([...new Set(cinema.map((i) => i.category))], ['Popcorn & Snacks', 'Drinks']);
+    assert.ok(cinema.some((i) => i.name === 'Salted Popcorn' && i.price_paise === 15000));
+    assert.ok(cinema.every((i) => i.diet === 'veg' && i.is_active));
+
+    const cafe = await add('Menu Cafe', { venue_type: 'restaurant', starter_menu: true });
+    assert.equal(cafe.body.data.items, 11);
+    const dishes = await menuOf(cafe.body.data.id);
+    assert.deepEqual([...new Set(dishes.map((i) => i.category))], ['Starters', 'Main Course', 'Breads', 'Drinks']);
+    assert.ok(!dishes.some((i) => i.name === 'Salted Popcorn'));
+    const record = (await api('GET', '/api/platform/activity?action=create&q=menu.c', { token: owner })).body.data;
+    assert.ok(record.every((a) => a.detail.starter_menu === true));
+  });
+
+  it('only when asked for, and each customer gets their own copy', async () => {
+    assert.equal((await add('Empty Cinema', { venue_type: 'theatre' })).body.data.items, 0);
+    assert.equal((await add('Empty Cafe', { starter_menu: false })).body.data.items, 0);
+    assert.equal((await add('Odd Cafe', { starter_menu: 'yes please' })).status, 400);
+    const second = await add('Second Cinema', { venue_type: 'theatre', starter_menu: true });
+    assert.equal(second.body.data.items, 8);
+    // Refused additions leave nothing behind.
+    const before = (await db.query(`SELECT count(*) AS n FROM items`)).rows[0].n;
+    assert.equal((await add('Second Cinema', { venue_type: 'theatre', starter_menu: true })).status, 409);
+    assert.equal((await db.query(`SELECT count(*) AS n FROM items`)).rows[0].n, before);
+  });
+
+  it('has a Hindi name for every sample dish, for the spoken alert', async () => {
+    const { STARTER_MENUS } = await import('../src/lib/starterMenus.js');
+    const { dishInHindi } = await import('../../admin/src/lib/hindiWords.js');
+    const names = Object.values(STARTER_MENUS).flatMap((menu) => menu.flatMap((c) => c.items.map(([name]) => name)));
+    assert.equal(names.length, 19);
+    assert.deepEqual(names.filter((name) => /[A-Za-z]/.test(dishInHindi(name))), []);
   });
 });
