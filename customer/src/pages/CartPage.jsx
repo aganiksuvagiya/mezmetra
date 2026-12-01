@@ -226,7 +226,7 @@ export default function CartPage() {
               {cart.lines.map((line) => (
                 <li key={line.key} className="flex gap-3.5 p-4">
                   <DishImage item={dishById.get(line.itemId) ?? { id: line.itemId, name: line.name }} className="size-[4.5rem] shrink-0 rounded-[18px]" iconClass="size-9" />
-                  <div className="min-w-0 flex-1">
+                  <div className="@container min-w-0 flex-1">
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <p className="font-bold leading-snug tracking-tight text-ink">{line.name}</p>
@@ -240,14 +240,16 @@ export default function CartPage() {
                     </div>
                     <div className="mt-2 flex items-center justify-between gap-2">
                       <QuantityStepper value={line.quantity} onChange={(q) => cart.setQuantity(line.key, q)} label={line.name} />
+                      {/* The word is shown only where it fits beside the stepper (measured by this column, so larger phone text counts
+                          too); otherwise the bin alone. Either way it ends where the price above it ends. */}
                       <button
                         type="button"
                         onClick={() => setRemoving(line)}
                         aria-label={`Remove ${line.name} from cart`}
-                        className="inline-flex min-h-11 items-center gap-1.5 rounded-xl px-2.5 text-sm font-bold text-rose-700 hover:bg-rose-50"
+                        className="-mr-3.5 inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-xl text-sm font-bold text-rose-700 hover:bg-rose-50 @min-[15rem]:-mr-2.5 @min-[15rem]:px-2.5"
                       >
-                        <TrashIcon className="size-4" />
-                        <span className="hidden min-[360px]:inline">Remove</span>
+                        <TrashIcon className="size-4 shrink-0" />
+                        <span className="hidden @min-[15rem]:inline">Remove</span>
                       </button>
                     </div>
                   </div>
