@@ -9,7 +9,7 @@ import { loadRazorpay, PaymentScriptError } from '../lib/razorpay';
 import { getItem, removeItem, setItem } from '../lib/storage';
 import { brandColor } from '../lib/theme';
 import { formatTime } from '../lib/time';
-import { placeWord } from '../../../shared/venue.js';
+import { isTheatre, placeWord } from '../../../shared/venue.js';
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const retriable = (err) => err instanceof ApiError && (err.status === 0 || err.status >= 500 || err.status === 429);
@@ -50,6 +50,7 @@ const payAttempted = (token) => {
  */
 export default function PaymentCard({ order, onPaid, onRefresh }) {
   const toast = useToast();
+  const theatre = isTheatre(order.vendor?.venue_type); // cash is handed to staff at the seat, not paid at a counter
   const [phase, setPhase] = useState('idle'); // idle | starting | checkout | verifying | confirm_failed | pending
   const [message, setMessage] = useState(null); // { tone, text }
   const [released, setReleased] = useState(null); // the server did not take a held payment: its sentence, shown whatever the order's state
@@ -179,7 +180,7 @@ export default function PaymentCard({ order, onPaid, onRefresh }) {
           <div className="min-w-0 flex-1">
             <h2 className="text-lg font-extrabold text-ink">Paid</h2>
             <p className="text-sm text-ink-soft">
-              {order.payment_method ? methodLabel[order.payment_method] ?? 'Payment received' : 'Payment received'}
+              {theatre && order.payment_method === 'cash' ? 'Cash' : order.payment_method ? methodLabel[order.payment_method] ?? 'Payment received' : 'Payment received'}
               {order.paid_at ? ` · ${formatTime(order.paid_at)}` : ''}
             </p>
           </div>
@@ -346,7 +347,7 @@ export default function PaymentCard({ order, onPaid, onRefresh }) {
             setPhase('idle');
             setMessage(
               failure
-                ? { tone: 'error', text: `${failure} You can try again${counterOk ? ', or pay at the counter' : ' or ask a member of staff'}.` }
+                ? { tone: 'error', text: `${failure} You can try again${counterOk ? (theatre ? ', or pay cash to the staff' : ', or pay at the counter') : ' or ask a member of staff'}.` }
                 : { tone: 'info', text: 'Payment cancelled - nothing was charged. You can try again whenever you like.' },
             );
           },
@@ -364,7 +365,7 @@ export default function PaymentCard({ order, onPaid, onRefresh }) {
         setMessage({ tone: 'error', text: err.message });
         return;
       }
-      setMessage({ tone: 'error', text: errorMessage(err, `We couldn't start the payment. Please try again${counterOk ? ' or pay at the counter' : ', or ask a member of staff'}.`) });
+      setMessage({ tone: 'error', text: errorMessage(err, `We couldn't start the payment. Please try again${counterOk ? (theatre ? ' or pay cash to the staff' : ' or pay at the counter') : ', or ask a member of staff'}.`) });
       if (err instanceof ApiError && ['ALREADY_PAID', 'ORDER_CANCELLED'].includes(err.code)) onRefresh();
     }
   };
@@ -380,14 +381,18 @@ export default function PaymentCard({ order, onPaid, onRefresh }) {
           {online ? <CardIcon className="size-6" /> : <CashIcon className="size-6" />}
         </span>
         <div className="min-w-0 flex-1">
-          <h2 className="text-lg font-extrabold text-ink">{online ? 'Payment due' : 'Please pay at the counter'}</h2>
+          <h2 className="text-lg font-extrabold text-ink">{online ? 'Payment due' : theatre ? 'Pay cash at your seat' : 'Please pay at the counter'}</h2>
           <p className="text-sm text-ink-soft">
             {online && order.awaiting_payment
               ? 'Pay with your phone to send your order to the kitchen.'
               : online
               ? counterOk
-                ? 'Pay with your phone, or pay at the counter - whichever you prefer.'
+                ? theatre
+                  ? 'Pay with your phone, or give cash to the staff - whichever you prefer.'
+                  : 'Pay with your phone, or pay at the counter - whichever you prefer.'
                 : 'Pay with your phone. This page updates once your payment is confirmed.'
+              : theatre
+              ? 'Give the cash to the staff when they bring your order.'
               : 'Show this screen at the counter when you are ready to pay.'}
           </p>
         </div>
@@ -460,7 +465,9 @@ export default function PaymentCard({ order, onPaid, onRefresh }) {
         <span>
           {online
             ? counterOk
-              ? 'If you pay at the counter, this page updates by itself once the staff record your payment.'
+              ? theatre
+                ? 'If you pay cash, this page updates by itself once the staff record your payment.'
+                : 'If you pay at the counter, this page updates by itself once the staff record your payment.'
               : 'This page updates by itself once your payment is received.'
             : 'This page updates automatically once the staff record your payment.'}
         </span>

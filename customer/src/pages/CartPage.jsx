@@ -36,14 +36,16 @@ export default function CartPage() {
   const available = [canCounter && 'counter', canOnline && 'online'].filter(Boolean);
   // A restaurant that has not set up a way to pay cannot take orders; the server refuses them too.
   const cannotPay = available.length === 0;
-  // At a theatre the order is paid for online first, then goes to the kitchen.
+  // At a theatre an order paid online goes to the kitchen once the money has arrived; a cash order goes at once.
   const theatre = isTheatre(menu.vendor.venue_type);
   const place = placeWord(menu.vendor.venue_type);
 
   const dishById = useMemo(() => new Map(menu.items.map((i) => [i.id, i])), [menu.items]);
   const saved = useMemo(() => getJSON(checkoutKey(token), {}) ?? {}, [token]);
   const [note, setNote] = useState(typeof saved.note === 'string' ? saved.note.slice(0, MAX_NOTE) : '');
-  const [payPref, setPayPref] = useState(saved.payPref === 'online' ? 'online' : 'counter');
+  // What is chosen to begin with: online at a theatre, the counter at a restaurant.
+  const usualPref = theatre ? 'online' : 'counter';
+  const [payPref, setPayPref] = useState(['online', 'counter'].includes(saved.payPref) ? saved.payPref : usualPref);
   const pref = available.includes(payPref) ? payPref : available[0];
 
   // Fake-order guard: a restaurant may ask for the 4-digit code printed on the table ('required'), let diners type it if they like
@@ -68,9 +70,9 @@ export default function CartPage() {
 
   // Remember the note and payment choice while the diner browses back and forth.
   useEffect(() => {
-    if (!note && payPref === 'counter') removeItem(checkoutKey(token));
+    if (!note && payPref === usualPref) removeItem(checkoutKey(token));
     else setJSON(checkoutKey(token), { note, payPref });
-  }, [token, note, payPref]);
+  }, [token, note, payPref, usualPref]);
 
   useEffect(() => {
     problemRef.current?.scrollIntoView({ block: 'center', behavior: 'auto' });
@@ -341,8 +343,8 @@ export default function CartPage() {
                     checked={pref === 'counter'}
                     onSelect={() => setPayPref('counter')}
                     icon={<CashIcon className="size-5" />}
-                    title="Pay at the counter"
-                    text="Settle up with the staff when you are done."
+                    title={theatre ? 'Cash at your seat' : 'Pay at the counter'}
+                    text={theatre ? 'The kitchen starts at once. Give the cash to the staff who bring your order.' : 'Settle up with the staff when you are done.'}
                   />
                 )}
                 {canOnline && (
@@ -368,7 +370,7 @@ export default function CartPage() {
               <p className="text-xl font-extrabold leading-tight tabular-nums text-ink">{formatPaise(totalPaise)}</p>
             </div>
             <Button className="min-h-12 min-w-0 flex-1" onClick={placeOrder} loading={pending} disabled={cannotPay}>
-              {pending ? 'Placing order…' : theatre ? 'Continue to payment' : 'Place order'}
+              {pending ? 'Placing order…' : theatre && pref === 'online' ? 'Continue to payment' : 'Place order'}
             </Button>
           </div>
           <p role="status" className="sr-only">

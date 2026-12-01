@@ -1,6 +1,6 @@
 const CHOICES = [
   { value: 'restaurant', title: 'Restaurant or café', text: 'A QR code on each table. Orders reach the kitchen at once; diners pay at the counter or online.' },
-  { value: 'theatre', title: 'Theatre or cinema', text: 'A QR sticker on each seat. People pay online first; then the order reaches the kitchen.' },
+  { value: 'theatre', title: 'Theatre or cinema', text: 'A QR sticker on each seat. Online orders reach the kitchen once paid; cash orders reach it at once.' },
 ];
 
 /** The platform owner's choice of what a customer is: a restaurant or a theatre. */

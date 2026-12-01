@@ -77,7 +77,8 @@ export function publicRouter(db, { orderLimiter, payLimiter, checkLimiter, guard
     if (rows[0].suspended_at) {
       throw conflict('TABLE_UNAVAILABLE', `This ${isTheatre(rows[0].venue_type) ? 'theatre' : 'restaurant'} isn't taking orders right now. Please ask a member of staff.`);
     }
-    // A seat sticker carries no code: a theatre's orders are paid before the kitchen sees them, which keeps fake ones out.
+    // A seat sticker carries no code: nobody types one in the dark. An order paid online reaches the kitchen only once the money has
+    // arrived; a cash order reaches it at once (a theatre that wants paid orders only switches cash off in Payments).
     if (isTheatre(rows[0].venue_type)) rows[0].table_code_mode = 'off';
     return rows[0];
   };
@@ -88,14 +89,13 @@ export function publicRouter(db, { orderLimiter, payLimiter, checkLimiter, guard
   };
 
   // What a diner can use: the restaurant must have switched the method on AND the product must offer it (config.paymentMethods).
-  // A theatre's diners pay online: cash would have to be collected seat by seat, in the dark, before the kitchen could start.
-  const optionsFrom = (s, venueType) => ({
-    cash: !isTheatre(venueType) && config.paymentMethods.has('cash') && (s ? s.cash_enabled : true),
+  const optionsFrom = (s) => ({
+    cash: config.paymentMethods.has('cash') && (s ? s.cash_enabled : true),
     razorpay: config.paymentMethods.has('razorpay') && Boolean(s?.razorpay_enabled) && razorpayReady(s),
     phonepe: config.paymentMethods.has('phonepe') && Boolean(s && GATEWAYS.phonepe.enabled(s) && GATEWAYS.phonepe.configured(s)),
   });
 
-  const paymentOptions = async (q, vendorId, venueType) => optionsFrom(await paymentSettings(q, vendorId), venueType);
+  const paymentOptions = async (q, vendorId) => optionsFrom(await paymentSettings(q, vendorId));
 
   /** A suspended restaurant takes no new payments either, also not for an order placed before it was suspended. */
   const assertOpen = async (vendorId) => {
@@ -146,7 +146,7 @@ export function publicRouter(db, { orderLimiter, payLimiter, checkLimiter, guard
     ]);
     return publicOrderOut(order, items.get(order.id) ?? [], {
       vendor: { name: vendor.rows[0].name, currency: vendor.rows[0].currency, venue_type: vendor.rows[0].venue_type, theme: themeOut(vendor.rows[0]), logo_url: logoUrl(vendor.rows[0]) },
-      payment_options: optionsFrom(settings, vendor.rows[0].venue_type),
+      payment_options: optionsFrom(settings),
       can_cancel: (await cancelBlocker(q, order)) === null,
       // A second payment arrived for this order and the restaurant has not given it back yet.
       second_payment: (notes.get(order.id)?.extras ?? []).some((p) => p.status === 'paid'),
@@ -176,7 +176,7 @@ export function publicRouter(db, { orderLimiter, payLimiter, checkLimiter, guard
           ORDER BY i.is_featured DESC, i.id`,
         [table.vendor_id],
       ),
-      paymentOptions(db, table.vendor_id, table.venue_type),
+      paymentOptions(db, table.vendor_id),
     ]);
     const groups = await loadOptionGroups(db, items.rows.map((i) => i.id));
     res.json({
@@ -268,12 +268,14 @@ export function publicRouter(db, { orderLimiter, payLimiter, checkLimiter, guard
         }
 
         // Only a payment method the restaurant currently offers can be chosen (e.g. not "counter" once cash is switched off).
-        const offered = optionsFrom(await paymentSettings(t, table.vendor_id), table.venue_type);
+        const offered = optionsFrom(await paymentSettings(t, table.vendor_id));
         const available = [offered.cash && 'counter', (offered.razorpay || offered.phonepe) && 'online'].filter(Boolean);
         if (available.length === 0) {
           throw conflict('PAYMENTS_NOT_SET_UP', `This ${isTheatre(table.venue_type) ? 'theatre' : 'restaurant'} hasn't finished setting up payments, so it can't take orders yet. Please ask a member of staff.`);
         }
-        const payPref = body.pay_pref ?? available[0];
+        // When the diner's page names no way of paying: a theatre's order is an online one if it can be, so that it is paid first.
+        const theatre = isTheatre(table.venue_type);
+        const payPref = body.pay_pref ?? (theatre && available.includes('online') ? 'online' : available[0]);
         if (body.pay_pref && !available.includes(body.pay_pref)) {
           throw conflict('PAYMENT_METHOD_UNAVAILABLE', "That way of paying isn't available at this restaurant right now. Please choose another one.");
         }
@@ -367,7 +369,7 @@ export function publicRouter(db, { orderLimiter, payLimiter, checkLimiter, guard
         const { rows } = await t.query(
           `INSERT INTO orders (vendor_id, table_id, table_number, idempotency_key, pay_pref, subtotal_paise, tax_paise, total_paise, note, table_code_verified, order_no, pay_first)
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING *`,
-          [table.vendor_id, table.id, table.number, key, payPref, subtotal, tax, subtotal + tax, body.note, codeVerified, orderNo, isTheatre(table.venue_type)],
+          [table.vendor_id, table.id, table.number, key, payPref, subtotal, tax, subtotal + tax, body.note, codeVerified, orderNo, theatre && payPref === 'online'],
         );
         for (const l of lines) {
           await t.query(
@@ -535,7 +537,7 @@ export function publicRouter(db, { orderLimiter, payLimiter, checkLimiter, guard
     if (order.payment_status === 'refunded') throw conflict('ALREADY_REFUNDED', 'This order was refunded. Please pay at the counter.');
 
     const { rows } = await db.query(
-      `SELECT s.*, v.name AS vendor_name FROM vendor_payment_settings s JOIN vendors v ON v.id = s.vendor_id WHERE s.vendor_id = $1`,
+      `SELECT s.*, v.name AS vendor_name, v.venue_type FROM vendor_payment_settings s JOIN vendors v ON v.id = s.vendor_id WHERE s.vendor_id = $1`,
       [order.vendor_id],
     );
     const s = rows[0];
@@ -564,7 +566,7 @@ export function publicRouter(db, { orderLimiter, payLimiter, checkLimiter, guard
           ...creds,
           amountPaise: order.total_paise,
           name: s.vendor_name.slice(0, 40),
-          description: `${order.pay_first ? 'Seat' : 'Table'} ${order.table_number}`,
+          description: `${placeWord(s.venue_type)} ${order.table_number}`,
           notes: { order_token: order.public_token },
           closeBy: Math.floor(Date.now() / 1000) + QR_LIFETIME_HOURS * 3600 - 60,
         });
@@ -667,7 +669,7 @@ export function publicRouter(db, { orderLimiter, payLimiter, checkLimiter, guard
     if (order.payment_status === 'refunded') throw conflict('ALREADY_REFUNDED', 'This order was refunded. Please pay at the counter.');
 
     const { rows } = await db.query(
-      `SELECT s.*, v.name AS vendor_name FROM vendor_payment_settings s JOIN vendors v ON v.id = s.vendor_id WHERE s.vendor_id = $1`,
+      `SELECT s.*, v.name AS vendor_name, v.venue_type FROM vendor_payment_settings s JOIN vendors v ON v.id = s.vendor_id WHERE s.vendor_id = $1`,
       [order.vendor_id],
     );
     const settings = rows[0];
@@ -685,6 +687,7 @@ export function publicRouter(db, { orderLimiter, payLimiter, checkLimiter, guard
     const client = await gateway.start(gateway.creds(settings), {
       providerOrderId,
       order,
+      place: placeWord(settings.venue_type),
       returnUrl: `${config.customerAppUrl}/o/${order.public_token}`,
     });
     await db.query(`INSERT INTO payments (order_id, provider, provider_order_id, amount_paise, status) VALUES ($1, $2, $3, $4, 'created')`, [

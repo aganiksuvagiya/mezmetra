@@ -16,7 +16,7 @@ export const vendorOut = (v, kitchen = null) => ({
   currency: v.currency,
   timezone: v.timezone,
   tax_percent: Number(v.tax_percent),
-  // 'restaurant' (tables) or 'theatre' (seats; payment comes before the kitchen).
+  // 'restaurant' (tables) or 'theatre' (seats; an online order is paid before the kitchen sees it).
   venue_type: v.venue_type ?? 'restaurant',
   // Printed on bills; empty strings are left out of them.
   bill_name: v.bill_name ?? '',
@@ -202,7 +202,7 @@ const orderBase = (o, items) => ({
   ready_at: o.ready_at,
   completed_at: o.completed_at,
   paid_at: o.paid_at,
-  // The order is not in the kitchen yet: it waits for its payment (theatre orders only).
+  // The order is not in the kitchen yet: it waits for its payment (a theatre's online orders only).
   awaiting_payment: waitsForPayment(o),
   // When the order reached the kitchen: when it was paid for if it had to wait for that, otherwise when it was placed.
   queued_at: o.pay_first && o.paid_at ? o.paid_at : o.created_at,

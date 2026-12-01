@@ -78,7 +78,7 @@ export default function EditRestaurantDialog({ restaurant, onClose, onDone }) {
         {kind !== was && (
           <Alert tone="warning">
             {kind === 'theatre'
-              ? 'This changes how their people order: tables become seats, only online payment is offered, and an order reaches the kitchen after it is paid. Check that their online payment is set up.'
+              ? 'This changes how their people order: tables become seats, an order paid online reaches the kitchen after it is paid, and a cash order reaches it at once if cash is on in their Payments.'
               : 'This changes how their people order: seats are called tables again, cash is offered as set in their Payments, and new orders reach the kitchen at once.'}
           </Alert>
         )}

@@ -195,7 +195,7 @@ function OrderView({ orderToken }) {
                 {sub && <p className="mt-1 text-sm text-ink-soft">{sub}</p>}
               </div>
             </div>
-            <StatusStepper status={order.status} ready={isReady} theatre={theatre} awaiting={awaiting} />
+            <StatusStepper status={order.status} ready={isReady} theatre={theatre} awaiting={awaiting} paid={order.payment_status === 'paid'} />
             <p className="mt-4 text-xs text-ink-soft">This page updates automatically - no need to refresh.</p>
           </section>
         )}

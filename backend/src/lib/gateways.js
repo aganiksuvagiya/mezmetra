@@ -24,12 +24,12 @@ const phonepe = {
     clientVersion: s.phonepe_client_version,
     clientSecret: decryptSecret(s.phonepe_secret_enc),
   }),
-  async start(creds, { providerOrderId, order, returnUrl }) {
+  async start(creds, { providerOrderId, order, place, returnUrl }) {
     const r = await createPhonepePayment(creds, {
       merchantOrderId: providerOrderId,
       amountPaise: order.total_paise,
       returnUrl,
-      message: `${order.pay_first ? 'Seat' : 'Table'} ${order.table_number}`, // only theatre orders are pay-first
+      message: `${place} ${order.table_number}`,
     });
     return { type: 'redirect', url: r.redirectUrl };
   },

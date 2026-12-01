@@ -119,7 +119,7 @@ export default function MenuPage() {
   // The ways of paying this restaurant takes, shown under its name so nobody is surprised at the cart.
   const payChips = [
     ['razorpay', 'phonepe'].some((name) => menu.payment_options?.[name]) && { key: 'online', label: 'Card & online' },
-    menu.payment_options?.cash && { key: 'cash', label: 'Pay at counter' },
+    menu.payment_options?.cash && { key: 'cash', label: isTheatre(menu.vendor?.venue_type) ? 'Cash at your seat' : 'Pay at counter' },
   ].filter(Boolean);
 
   const sections = useMemo(() => {

@@ -210,7 +210,7 @@ export function tablesRouter(db) {
   // --- The table's running bill: every order of this table that is not paid yet (and not cancelled), added up. -----------------
   const openOrders = (q, tableId, vendorId, { lock = false } = {}) =>
     q.query(
-      // An order that must be paid first (a theatre's) is never part of a bill: nothing was served for it, and the next show's
+      // An order that must be paid first (a theatre's online order) is never part of a bill: nothing was served for it, and the next show's
       // audience sits in the same seat.
       `SELECT * FROM orders WHERE table_id = $1 AND vendor_id = $2 AND payment_status = 'unpaid' AND status <> 'cancelled' AND NOT pay_first ORDER BY id${lock ? ' FOR UPDATE' : ''}`,
       [tableId, vendorId],

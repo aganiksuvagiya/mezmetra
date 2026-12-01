@@ -73,7 +73,7 @@ function PaymentsForm({ settings, onSaved }) {
   // Only the ways of paying the product offers right now are shown.
   const avail = methodsAvailable(settings);
   const { theatre } = usePlace();
-  const showCash = avail.has('cash') && !theatre; // a theatre's diners pay online only
+  const showCash = avail.has('cash');
   const showRazorpay = avail.has('razorpay');
   const showPhonepe = avail.has('phonepe');
 
@@ -237,8 +237,8 @@ function PaymentsForm({ settings, onSaved }) {
 
       {theatre && (
         <Alert tone="info">
-          A theatre takes online payment only: an order reaches the kitchen once it is paid, so keep Razorpay or PhonePe switched on. Cash is not offered to
-          people ordering; your staff can still record cash on an order.
+          An order paid online reaches the kitchen only once the money has arrived. A cash order reaches it at once, and your staff collect the cash at the
+          seat. To take only orders that are already paid, switch cash off.
         </Alert>
       )}
       <Card as="section" aria-labelledby="methods">
@@ -251,8 +251,12 @@ function PaymentsForm({ settings, onSaved }) {
           {showCash && (
             <div>
               <SwitchField
-                label="Pay at counter (cash)"
-                description="Diners order from the table and pay staff at the counter. You record the payment in Orders."
+                label={theatre ? 'Cash at the seat' : 'Pay at counter (cash)'}
+                description={
+                  theatre
+                    ? 'People order from their seat and pay your staff in cash; the order goes to the kitchen at once. You record the payment in Orders.'
+                    : 'Diners order from the table and pay staff at the counter. You record the payment in Orders.'
+                }
                 checked={cash}
                 onChange={(v) => {
                   setCash(v);

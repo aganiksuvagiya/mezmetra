@@ -1,4 +1,5 @@
-// Theatres: a QR code on each seat, and an order reaches the kitchen only once it is paid for. Restaurants behave as before.
+// Theatres: a QR code on each seat. An order paid online reaches the kitchen only once the money has arrived; a cash order reaches it
+// at once. Restaurants behave as before.
 process.env.NODE_ENV = 'test';
 delete process.env.DATABASE_URL;
 process.env.PAYMENT_METHODS = 'cash,razorpay,phonepe';
@@ -130,31 +131,29 @@ describe('a theatre', () => {
     assert.equal((await api('PATCH', '/api/admin/vendor', { token: theatre.token, body: { name: 'Galaxy Cinema' } })).body.data.venue_type, 'theatre');
   });
 
-  it('offers a seat only online payment, and asks for no table code', async () => {
+  it('offers a seat cash and online payment, and asks for no table code', async () => {
     await api('PATCH', '/api/admin/vendor', { token: theatre.token, body: { table_code_mode: 'required' } });
     const menu = (await api('GET', `/api/public/t/${theatre.qr}`)).body.data;
     assert.equal(menu.vendor.venue_type, 'theatre');
     assert.deepEqual(menu.table, { number: 'F12', code_mode: 'off' });
-    assert.equal(menu.payment_options.cash, false);
+    assert.equal(menu.payment_options.cash, true);
     assert.equal(menu.payment_options.razorpay, true);
-    const cash = await place(theatre, { pay_pref: 'counter' });
-    assert.equal(cash.status, 409);
-    assert.equal(cash.body.error.code, 'PAYMENT_METHOD_UNAVAILABLE');
   });
 
-  it('takes no orders until online payment is set up', async () => {
+  it('takes no orders while no way of paying is on', async () => {
     const unready = await business('Unready Talkies', { online: false });
+    const off = await db.query(`UPDATE vendor_payment_settings SET cash_enabled = false WHERE vendor_id = $1`, [unready.vendor.id]);
+    assert.equal(off.rowCount, 1);
     const r = await place(unready);
     assert.equal(r.status, 409);
     assert.equal(r.body.error.code, 'PAYMENTS_NOT_SET_UP');
     assert.match(r.body.error.message, /theatre/);
   });
 
-  it('keeps an unpaid order out of the kitchen and out of the open figures', async () => {
-    const placed = await place(theatre);
+  it('keeps an unpaid online order out of the kitchen and out of the open figures', async () => {
+    const placed = await place(theatre); // no way of paying named: a theatre's order is then an online one
     assert.equal(placed.status, 201);
     assert.equal(placed.body.data.awaiting_payment, true);
-    assert.equal(placed.body.data.payment_options.cash, false);
     for (const status of ['active', 'pending', 'preparing', 'ready']) assert.deepEqual(await list(theatre, `?status=${status}`), [], status);
     const counts = (await api('GET', '/api/admin/orders/counts', { token: theatre.token })).body.data;
     assert.deepEqual([counts.all, counts.pending, counts.active], [1, 0, 0]);
@@ -216,6 +215,46 @@ describe('a theatre', () => {
     assert.equal((await api('GET', '/api/admin/orders?status=active&per_page=500', { token: theatre.token })).status, 200);
     assert.equal((await api('GET', '/api/admin/orders?per_page=101', { token: theatre.token })).status, 400);
     assert.equal((await api('GET', '/api/admin/orders?status=active&per_page=501', { token: theatre.token })).status, 400);
+  });
+});
+
+describe('cash at a theatre', () => {
+  let shop;
+  before(async () => {
+    shop = await business('Cash Talkies');
+  });
+
+  it('sends a cash order to the kitchen at once, for the money to be collected at the seat', async () => {
+    const placed = await place(shop, { pay_pref: 'counter' });
+    assert.equal(placed.status, 201);
+    const order = placed.body.data;
+    assert.deepEqual([order.awaiting_payment, order.payment_status], [false, 'unpaid']);
+    const [live] = await list(shop, '?status=active');
+    assert.deepEqual([live.number, live.pay_pref], [order.number, 'counter']);
+    assert.equal(live.queued_at, live.created_at);
+    const step = (status) => api('PATCH', `/api/admin/orders/${live.id}/status`, { token: shop.token, body: { status } });
+    assert.equal((await step('accepted')).status, 200);
+    // It is completed only once the cash has been recorded.
+    assert.equal((await step('completed')).body.error.code, 'PAYMENT_REQUIRED');
+    assert.equal((await api('POST', `/api/admin/orders/${live.id}/cash-payment`, { token: shop.token })).status, 200);
+    assert.equal((await step('completed')).status, 200);
+  });
+
+  it('is enough on its own: a theatre with no online payment can take orders', async () => {
+    const counter = await business('Counter Talkies', { online: false });
+    const placed = await place(counter);
+    assert.equal(placed.status, 201);
+    assert.equal(placed.body.data.awaiting_payment, false);
+  });
+
+  it('is refused once the theatre switches it off', async () => {
+    const off = await api('PUT', '/api/admin/payment-settings', { token: shop.token, body: { cash_enabled: false, current_password: PASSWORD } });
+    assert.equal(off.status, 200);
+    assert.equal((await api('GET', `/api/public/t/${shop.qr}`)).body.data.payment_options.cash, false);
+    const refused = await place(shop, { pay_pref: 'counter' });
+    assert.equal(refused.status, 409);
+    assert.equal(refused.body.error.code, 'PAYMENT_METHOD_UNAVAILABLE');
+    assert.equal((await place(shop)).body.data.awaiting_payment, true);
   });
 });
 

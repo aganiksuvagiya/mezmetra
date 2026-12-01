@@ -16,8 +16,8 @@ const KINDS = [
   {
     value: 'theatre',
     title: 'Theatre or cinema',
-    text: 'A QR sticker on each seat. People pay online first; then the order reaches the kitchen.',
-    change: 'Tables are called seats. People can only pay online (set up Razorpay or PhonePe in Payments), and an order reaches the kitchen after it is paid.',
+    text: 'A QR sticker on each seat. Online orders reach the kitchen once paid; cash orders reach it at once.',
+    change: 'Tables are called seats. An order paid online reaches the kitchen after it is paid; a cash order reaches it at once (switch cash off in Payments to take paid orders only).',
   },
 ];
 
@@ -50,7 +50,7 @@ export default function VenueCard() {
         </fieldset>
         {venue === 'theatre' && (
           <p className="text-sm text-slate-600">
-            Next: add your <Link to="/tables" className="font-semibold text-brand-700 underline underline-offset-2">seats</Link> and check that online payment is on in{' '}
+            Next: add your <Link to="/tables" className="font-semibold text-brand-700 underline underline-offset-2">seats</Link> and check how people can pay in{' '}
             <Link to="/payments" className="font-semibold text-brand-700 underline underline-offset-2">Payments</Link>.
           </p>
         )}

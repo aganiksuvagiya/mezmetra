@@ -181,7 +181,7 @@ export default function Settings() {
           <BillDetailsCard />
           {/* Restaurant or theatre is decided in the owner console; the owner's own account has no other place for it. */}
           {vendor.is_super_admin && <VenueCard />}
-          {/* A seat has no code: a theatre's orders are paid before the kitchen sees them. */}
+          {/* A seat has no code: nobody types one in the dark. */}
           {!theatre && <TableCodeCard />}
         </div>
         <div className="min-w-0 space-y-3 @xl:space-y-4">

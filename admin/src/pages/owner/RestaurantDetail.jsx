@@ -287,8 +287,7 @@ export default function RestaurantDetail() {
               <Section title="Payments" hint="How diners can pay">
                 <Panel divided>
                   {d.payment
-                    // A theatre's people pay online only, whatever the cash switch says.
-                    .filter((w) => (w.offered || w.enabled) && !(w.key === 'cash' && d.venue_type === 'theatre'))
+                    .filter((w) => w.offered || w.enabled)
                     .map((w) => {
                       const [tone, label] = wayState(w);
                       return <Row key={w.key} title={WAYS[w.key]} right={<Label tone={tone}>{label}</Label>} />;
