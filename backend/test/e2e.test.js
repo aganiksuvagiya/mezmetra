@@ -4586,6 +4586,17 @@ describe('the spoken new-order alert', () => {
     assert.match(orderSentence(long, 'hi'), /1 Dish 6। और 2 आइटम स्क्रीन पर देखें।/);
   });
 
+  it('says "plate" for a dish sold by the piece, not its number of pieces', async () => {
+    const { orderSentence } = await load();
+    const of = (...items) => ({ table_number: '3', items: items.map(([name, quantity]) => ({ name, quantity })) });
+    const order = of(['Samosa (2 pcs)', 1], ['Momos 8 Pcs', 2], ['Gulab Jamun (1 pc)', 3], ['Pakora Plate (6 pcs)', 1], ['Idli - 4 pieces, Spicy', 1]);
+    assert.equal(orderSentence(order, 'en'), 'New order. Table 3. 1 plate Samosa, 2 plates Momos, 3 Gulab Jamun, 1 Pakora Plate, 1 plate Idli, Spicy.');
+    assert.equal(orderSentence(of(['Samosa (2 pcs)', 1], ['Momos 8 Pcs', 2]), 'hi'), 'नया ऑर्डर आया है। टेबल नंबर 3। 1 प्लेट समोसा। 2 प्लेट मोमोज़।');
+    assert.equal(orderSentence(of(['Vada (2 pcs, Spicy)', 1]), 'en'), 'New order. Table 3. 1 plate Vada (Spicy).');
+    // Two sizes of one dish in the same order keep their full names, and a number that is not a count of pieces stays.
+    assert.equal(orderSentence(of(['Idli (2 pcs)', 1], ['Idli (4 pcs)', 1], ['Chicken 65', 1]), 'en'), 'New order. Table 3. 1 Idli (2 pcs), 1 Idli (4 pcs), 1 Chicken 65.');
+  });
+
   it('writes dish names in Hindi, for every dish of the demo menus', async () => {
     const { dishInHindi } = await import('../../admin/src/lib/hindiWords.js');
     assert.equal(dishInHindi('Brownie with Ice Cream'), 'ब्राउनी विद आइसक्रीम');

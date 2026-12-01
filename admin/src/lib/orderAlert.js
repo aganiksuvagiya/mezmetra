@@ -227,6 +227,30 @@ function dishesOf(order) {
   return [...counts];
 }
 
+// A dish sold by the piece ("Samosa (2 pcs)") is one plate to the kitchen: read as written, "1 Samosa 2 pcs" is easily heard as two
+// ordered. So the voice says "1 plate Samosa"; the number of pieces stays on the screen and the slip.
+const PIECES = /\s*(?:[([{]\s*(\d+)\s*(?:pcs|pc|pieces|piece|pics|pic|nos)\.?\s*[)\]}]|(?:[-–,|]\s*)?\b(\d+)\s*(?:pcs|pc|pieces|piece|pics|pic|nos)\b\.?)/i;
+
+/** A dish's name without its number of pieces, and whether it is then counted in plates (one single piece is not a plate). */
+function asServed(name) {
+  const found = name.match(PIECES);
+  if (!found) return { said: name, plates: false };
+  const said = name
+    .replace(PIECES, '')
+    .replace(/([([{])\s*[-–,|]\s*/, '$1')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!said) return { said: name, plates: false };
+  return { said, plates: Number(found[1] ?? found[2]) > 1 && !/\bplates?\b/i.test(said) };
+}
+
+/** The dishes as they are said. Two sizes of one dish in the same order keep their full names, or they would sound alike. */
+function saidDishes(dishes) {
+  const served = dishes.map(([name, count]) => ({ name, count, ...asServed(name) }));
+  const alike = (a) => served.filter((b) => b.said.toLowerCase() === a.said.toLowerCase()).length > 1;
+  return served.map((dish) => (alike(dish) ? { ...dish, said: dish.name, plates: false } : dish));
+}
+
 /** The sentences for one new order. `order` is a row of the admin orders list; `theatre` says the number is a seat. */
 function orderSentences(order, lang, { theatre = false } = {}) {
   const words = VOICE_LANGS[lang] ?? VOICE_LANGS.en;
@@ -234,10 +258,10 @@ function orderSentences(order, lang, { theatre = false } = {}) {
   const dishes = dishesOf(order);
   const qty = Number(order.total_quantity) || 0;
   if (dishes.length > 0) {
-    const named = dishes.slice(0, DISHES_SPOKEN);
+    const named = saidDishes(dishes).slice(0, DISHES_SPOKEN);
     // In Hindi every dish is its own sentence, with its name written in Hindi.
-    if (lang === 'hi') parts.push(...named.map(([name, count]) => `${count} ${dishInHindi(name)}।`));
-    else parts.push(`${named.map(([name, count]) => `${count} ${name}`).join(', ')}.`);
+    if (lang === 'hi') parts.push(...named.map((d) => `${d.count} ${d.plates ? 'प्लेट ' : ''}${dishInHindi(d.said)}।`));
+    else parts.push(`${named.map((d) => `${d.count} ${d.plates ? (d.count === 1 ? 'plate ' : 'plates ') : ''}${d.said}`).join(', ')}.`);
     if (dishes.length > DISHES_SPOKEN) parts.push(words.more(dishes.length - DISHES_SPOKEN));
   } else if (qty > 0) parts.push(words.items(qty));
   if (order.payment_status === 'paid') parts.push(words.paid);
