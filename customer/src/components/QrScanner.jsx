@@ -143,7 +143,7 @@ export default function QrScanner({ onToken, onClose }) {
           type="button"
           onClick={onClose}
           aria-label="Close scanner"
-          className="focus-on-dark grid size-11 place-items-center rounded-full bg-white/15 hover:bg-white/25"
+          className="focus-on-dark grid size-11 shrink-0 place-items-center rounded-full bg-white/15 hover:bg-white/25"
         >
           <CloseIcon className="size-5" />
         </button>

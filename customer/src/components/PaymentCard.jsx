@@ -143,7 +143,7 @@ export default function PaymentCard({ order, onPaid, onRefresh }) {
     return (
       <Card>
         <div className="flex items-center gap-3">
-          <span className="grid size-11 place-items-center rounded-2xl bg-page text-ink-soft">
+          <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-page text-ink-soft">
             <CashIcon className="size-6" />
           </span>
           <div className="min-w-0 flex-1">
@@ -174,7 +174,7 @@ export default function PaymentCard({ order, onPaid, onRefresh }) {
     return (
       <Card>
         <div className="flex items-center gap-3">
-          <span className="grid size-11 place-items-center rounded-2xl bg-emerald-100 text-emerald-800">
+          <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-emerald-100 text-emerald-800">
             <CheckIcon className="size-6" />
           </span>
           <div className="min-w-0 flex-1">
@@ -204,10 +204,10 @@ export default function PaymentCard({ order, onPaid, onRefresh }) {
     return (
       <Card>
         <div className="flex items-center gap-3">
-          <span className="grid size-11 place-items-center rounded-2xl bg-page text-ink-soft">
+          <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-page text-ink-soft">
             <CashIcon className="size-6" />
           </span>
-          <div>
+          <div className="min-w-0 flex-1">
             <h2 className="text-lg font-extrabold text-ink">Nothing to pay</h2>
             <p className="text-sm text-ink-soft">This order was cancelled. If money left your account for it, please show this screen to a member of staff.</p>
           </div>
@@ -377,7 +377,7 @@ export default function PaymentCard({ order, onPaid, onRefresh }) {
   return (
     <Card>
       <div className="flex items-center gap-3">
-        <span className={`grid size-11 place-items-center rounded-2xl ${online ? 'bg-tint-strong text-link' : 'bg-amber-100 text-amber-900'}`}>
+        <span className={`grid size-11 shrink-0 place-items-center rounded-2xl ${online ? 'bg-tint-strong text-link' : 'bg-amber-100 text-amber-900'}`}>
           {online ? <CardIcon className="size-6" /> : <CashIcon className="size-6" />}
         </span>
         <div className="min-w-0 flex-1">
