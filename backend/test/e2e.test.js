@@ -4759,10 +4759,12 @@ describe('the printed bill and the bill details', () => {
 
     const { billDocument, billOfTable, billOfOrder } = await import('../../admin/src/lib/billSlip.js');
     const page = billDocument(billOfTable(bill, new Date('2026-11-28T12:03:00Z')), { ...cleared, name: 'Detail Cafe 2' });
-    for (const said of ['M/s Detail Foods', '1, Test Road', 'GSTIN: 24ABCDE1234F1Z5', 'FSSAI: 10000000000000', 'Tax Invoice', 'Memo# 1, 2', '05:33 PM', '28-Nov-2026', 'Table: B1', '<td>3</td><td>40.00</td><td>120.00</td>', 'CGST Output 2.5% (Excl)', 'SGST Output 2.5% (Excl)', '<span>3.00</span>', 'Total Qty: 3', '<b>126.00</b>', '(Rupees One Hundred Twenty Six Only)', 'NOT PAID YET', '>E &amp; OE<']) {
+    for (const said of ['M/s Detail Foods', '1, Test Road', 'GSTIN: 24ABCDE1234F1Z5', 'FSSAI: 10000000000000', 'Tax Invoice', 'Memo# 1, 2', '05:33 PM', '28-Nov-2026', 'Table: B1', '<td>3</td><td>40.00</td><td>120.00</td>', 'CGST Output 2.5% (Excl)', 'SGST Output 2.5% (Excl)', '<span>3.00</span>', 'Total Qty: 3', '<b>126.00</b>', '(Rupees One Hundred Twenty Six Only)', 'NOT PAID YET', 'Thank you, please visit again...']) {
       assert.ok(page.includes(said), said);
     }
     assert.ok(!page.includes('feedback'), 'no contact line without a contact');
+    assert.match(page, /footer \{[^}]*text-align: center/, 'the thank-you lines sit in the middle');
+    assert.doesNotMatch(page, /E &amp; OE|E & OE/, 'no "errors and omissions excepted" line');
 
     const orders = (await api('GET', '/api/admin/orders', { token })).body.data;
     const paid = (await api('POST', `/api/admin/orders/${orders[0].id}/cash-payment`, { token })).body.data;

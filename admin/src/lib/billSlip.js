@@ -92,14 +92,14 @@ tbody tr:first-child td { padding-top: 1.5mm; }
 .extra { font-size: 11px; }
 .total { display: flex; align-items: baseline; justify-content: space-between; gap: 2mm; font-weight: 700; }
 .total b { font-size: 20px; }
-footer { border-top: 1px dashed #000; padding-top: 2mm; }
+footer { border-top: 1px dashed #000; padding-top: 2mm; text-align: center; }
 </style></head><body>
 <header><h1>${escapeHtml(vendor.bill_name || vendor.name || '')}</h1>${head}<h2>${vendor.gstin ? 'Tax Invoice' : 'Bill'}</h2></header>
 <section><div class="row"><span>Memo# ${escapeHtml(bill.numbers.join(', '))}</span><span>${time}&nbsp; ${date}</span></div><div>${placeWord(vendor.venue_type)}: ${escapeHtml(bill.table)}</div></section>
 <section><table><thead><tr><th>Product</th><th>Qty</th><th>Rate</th><th>Amount</th></tr></thead><tbody>${rows}</tbody></table></section>
 <section><div class="row"><span>Sub Total</span><span>${plain(bill.subtotal)}</span></div>${taxes}</section>
 <section><div class="total"><span>Total Qty: ${quantity}&nbsp; Amt:</span><b>${plain(bill.total)}</b></div><p>(${amountInWords(bill.total)})</p>${pay}</section>
-<footer><p>Thank you, please visit again... <span style="white-space:nowrap">E &amp; OE</span></p>${vendor.bill_contact ? `<p>For any feedback/query, please contact us on ${escapeHtml(vendor.bill_contact)}</p>` : ''}</footer>
+<footer><p>Thank you, please visit again...</p>${vendor.bill_contact ? `<p>For any feedback/query, please contact us on ${escapeHtml(vendor.bill_contact)}</p>` : ''}</footer>
 </body></html>`;
 }
 
