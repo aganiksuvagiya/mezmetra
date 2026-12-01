@@ -10,7 +10,7 @@ import AuthLayout from '../components/AuthLayout.jsx';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-/** The sign-in form. There is no public sign-up: a restaurant's login is created by the MezMitra team. */
+/** The sign-in form. There is no public sign-up: a business's login is created by the MezMitra team. */
 export default function AuthForm() {
   useDocumentTitle('Sign in');
 
@@ -70,7 +70,7 @@ export default function AuthForm() {
   };
 
   return (
-    <AuthLayout title="Welcome back" subtitle="Sign in to manage your restaurant.">
+    <AuthLayout title="Welcome back" subtitle="Sign in to manage your business.">
       {passwordReset && !serverError && (
         <Alert tone="success" className="mt-5">
           Your password was changed. Sign in with the new one.
@@ -129,7 +129,7 @@ export default function AuthForm() {
         </Button>
       </form>
 
-      <p className="mt-6 text-center text-sm text-slate-600">New restaurant? Your MezMitra login is created for you by the MezMitra team.</p>
+      <p className="mt-6 text-center text-sm text-slate-600">New here? Your MezMitra login is created for you by the MezMitra team.</p>
     </AuthLayout>
   );
 }
