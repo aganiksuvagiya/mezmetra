@@ -225,18 +225,21 @@ function RestaurantTables() {
                       </span>
                     </Link>
                   )}
-                  <div className="mt-3 flex items-center gap-1 border-t border-slate-100 pt-3">
-                    {t.availability === 'occupied' && (
-                      <Button variant="secondary" size="sm" icon={OrdersIcon} onClick={() => setBillFor(t)} aria-label={`Show the bill for table ${t.number}`}>
-                        Bill
+                  {/* Cards in a row are as tall as the busiest one; the buttons stay at the bottom so they line up. */}
+                  <div className="mt-auto pt-3">
+                    <div className="flex items-center gap-1 border-t border-slate-100 pt-3">
+                      {t.availability === 'occupied' && (
+                        <Button variant="secondary" size="sm" icon={OrdersIcon} onClick={() => setBillFor(t)} aria-label={`Show the bill for table ${t.number}`}>
+                          Bill
+                        </Button>
+                      )}
+                      <Button variant="secondary" size="sm" icon={QrIcon} onClick={() => setQrFor(t)} aria-label={`Show QR code for table ${t.number}`}>
+                        QR
                       </Button>
-                    )}
-                    <Button variant="secondary" size="sm" icon={QrIcon} onClick={() => setQrFor(t)} aria-label={`Show QR code for table ${t.number}`}>
-                      QR
-                    </Button>
-                    <div className="ml-auto flex items-center">
-                      <IconButton label={`Edit table ${t.number}`} icon={PencilIcon} onClick={() => setEditing(t)} />
-                      <IconButton label={`Delete table ${t.number}`} icon={TrashIcon} variant="danger" onClick={() => setDeleting(t)} />
+                      <div className="ml-auto flex items-center">
+                        <IconButton label={`Edit table ${t.number}`} icon={PencilIcon} onClick={() => setEditing(t)} />
+                        <IconButton label={`Delete table ${t.number}`} icon={TrashIcon} variant="danger" onClick={() => setDeleting(t)} />
+                      </div>
                     </div>
                   </div>
                 </li>
