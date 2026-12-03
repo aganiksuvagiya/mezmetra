@@ -21,6 +21,7 @@ export default function SearchBox({ value, onChange, placeholder, label, maxLeng
       <SearchIcon size={18} className="shrink-0 text-slate-400" />
       <input
         ref={ref}
+        name="search"
         value={value}
         onChange={(e) => onChange(e.target.value)}
         maxLength={maxLength}

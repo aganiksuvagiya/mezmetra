@@ -145,7 +145,7 @@ function RestaurantTables() {
         />
       )}
 
-      <div role="tabpanel" id={panelId('tables', availability)} aria-labelledby={tabId('tables', availability)}>
+      <div role="tabpanel" id={panelId('tables', availability)} aria-labelledby={tables?.length ? tabId('tables', availability) : undefined}>
         {q.loading && (
           <Card>
             <ListSkeleton label="Loading tables" rows={4} />

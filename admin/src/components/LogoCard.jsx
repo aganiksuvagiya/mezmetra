@@ -58,7 +58,7 @@ export default function LogoCard() {
           )}
         </div>
         <div className="min-w-0 flex-1">
-          <input ref={inputRef} type="file" accept="image/*" onChange={pick} tabIndex={-1} aria-label="Choose a logo file" className="sr-only" disabled={busy !== null} />
+          <input ref={inputRef} name="logo" type="file" accept="image/*" onChange={pick} tabIndex={-1} aria-label="Choose a logo file" className="sr-only" disabled={busy !== null} />
           <div className="flex flex-wrap gap-2">
             <Button variant="secondary" size="sm" icon={UploadIcon} busy={busy === 'upload'} disabled={busy !== null} onClick={() => inputRef.current?.click()}>
               {busy === 'upload' ? 'Uploading…' : shown ? 'Replace logo' : 'Upload logo'}

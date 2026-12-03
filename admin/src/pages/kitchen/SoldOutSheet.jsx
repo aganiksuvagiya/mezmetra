@@ -72,6 +72,7 @@ export default function SoldOutSheet({ menu, look, onClose }) {
         <div className="px-4 pb-3">
           <input
             type="search"
+            name="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search dishes"

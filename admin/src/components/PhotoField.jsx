@@ -60,7 +60,7 @@ export default function PhotoField({ existingUrl, photo, onChange, disabled }) {
       </div>
 
       <div className="min-w-0 flex-1">
-        <input ref={inputRef} type="file" accept="image/*" onChange={pick} tabIndex={-1} aria-label="Choose a photo file" className="sr-only" disabled={disabled} />
+        <input ref={inputRef} name="photo" type="file" accept="image/*" onChange={pick} tabIndex={-1} aria-label="Choose a photo file" className="sr-only" disabled={disabled} />
         <div className="flex flex-wrap gap-2">
           <Button variant="secondary" size="sm" icon={UploadIcon} busy={processing} disabled={disabled} onClick={() => inputRef.current?.click()}>
             {processing ? 'Preparing…' : shown ? 'Replace photo' : 'Choose photo'}

@@ -261,7 +261,7 @@ export default function Items() {
         />
       )}
 
-      <div role="tabpanel" id={panelId('items', tab)} aria-labelledby={tabId('items', tab)}>
+      <div role="tabpanel" id={panelId('items', tab)} aria-labelledby={categories.length > 0 ? tabId('items', tab) : undefined}>
         {q.loading && (
           <Card>
             <ListSkeleton label="Loading menu items" />

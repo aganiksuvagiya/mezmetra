@@ -6,6 +6,7 @@ export default function FilterSelect({ label, className, children, ...props }) {
   return (
     <div className={cx('relative w-full', className)}>
       <select
+        name="filter"
         {...props}
         aria-label={label}
         className="h-11 w-full appearance-none rounded-xl border border-black/[0.05] bg-white pl-3 pr-9 text-sm text-slate-900 outline-none transition-colors focus:border-brand-500"

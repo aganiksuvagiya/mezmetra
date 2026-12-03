@@ -130,6 +130,7 @@ export default function Restaurants() {
         <label className="k-fill flex h-9 min-w-0 flex-1 items-center gap-2 rounded-lg px-3 sm:max-w-xs">
           <SearchIcon size={16} className="k-l3" />
           <input
+            name="search"
             value={search}
             onChange={(e) => {
               setSearch(e.target.value);

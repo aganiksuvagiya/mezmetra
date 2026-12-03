@@ -44,6 +44,7 @@ function ColourField({ id, label, hint, value, onChange }) {
       <div className="mt-1.5 flex items-center gap-2">
         <input
           type="color"
+          name="colour"
           aria-label={`${label} picker`}
           value={value}
           onChange={(e) => onChange(e.target.value.toLowerCase())}
