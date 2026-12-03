@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Badge, PaymentBadge, StatusBadge } from '../../components/Badge.jsx';
 import { Button } from '../../components/Button.jsx';
 import ConfirmDialog from '../../components/ConfirmDialog.jsx';
+import DiscountDialog from '../../components/DiscountDialog.jsx';
 import { Alert, ErrorState } from '../../components/EmptyState.jsx';
 import { CloseIcon, InfoIcon, PrinterIcon, ReceiptIcon } from '../../components/icons.jsx';
 import Modal from '../../components/Modal.jsx';
@@ -84,7 +85,7 @@ function MoneyNotices({ order, fmt }) {
   );
 }
 
-function OrderBody({ order, fmt }) {
+function OrderBody({ order, fmt, onDiscount, onRemoveDiscount }) {
   const place = usePlace();
   return (
     <div className="space-y-6">
@@ -146,6 +147,19 @@ function OrderBody({ order, fmt }) {
             <dt className="text-slate-600">Subtotal</dt>
             <dd className="tabular-nums text-slate-900">{fmt.money(order.subtotal)}</dd>
           </div>
+          {order.discount > 0 && (
+            <div className="flex justify-between">
+              <dt className="text-slate-600">
+                Discount
+                {onRemoveDiscount && (
+                  <button type="button" onClick={onRemoveDiscount} className="ml-2 text-xs font-semibold text-red-700 underline underline-offset-2">
+                    Remove
+                  </button>
+                )}
+              </dt>
+              <dd className="tabular-nums text-emerald-700">− {fmt.money(order.discount)}</dd>
+            </div>
+          )}
           <div className="flex justify-between">
             <dt className="text-slate-600">Tax</dt>
             <dd className="tabular-nums text-slate-900">{fmt.money(order.tax)}</dd>
@@ -155,6 +169,11 @@ function OrderBody({ order, fmt }) {
             <dd className="tabular-nums text-slate-900">{fmt.money(order.total)}</dd>
           </div>
         </dl>
+        {onDiscount && (
+          <Button variant="secondary" size="sm" className="mt-3" onClick={onDiscount}>
+            {order.discount > 0 ? 'Change discount' : 'Give discount'}
+          </Button>
+        )}
       </Section>
 
       <Section title="Timeline">
@@ -178,7 +197,8 @@ export default function OrderDetailModal({ orderId, onClose, onChanged, docked =
   const [run, busy] = useAction();
   const [pending, setPending] = useState(null); // which action is running: 'accept' | 'ready' | 'complete' | 'receipt'
   const [actionError, setActionError] = useState(null);
-  const [confirm, setConfirm] = useState(null); // 'cancel' | 'cash' | 'refund' | null
+  const [confirm, setConfirm] = useState(null); // 'cancel' | 'cash' | 'refund' | 'undiscount' | null
+  const [discounting, setDiscounting] = useState(false);
   const [extra, setExtra] = useState(null); // the second payment being given back, while its confirmation is open
 
   const { vendor } = useAuth();
@@ -362,10 +382,44 @@ export default function OrderDetailModal({ orderId, onClose, onChanged, docked =
             {q.error && <Alert tone="warning">Couldn&rsquo;t refresh this order ({q.error.message}). What you see may be out of date.</Alert>}
             <MoneyNotices order={order} fmt={fmt} />
             <ExtraPayments order={order} fmt={fmt} busy={busy} onRefund={setExtra} />
-            <OrderBody order={order} fmt={fmt} />
+            <OrderBody
+              order={order}
+              fmt={fmt}
+              onDiscount={active && !paid && order.payment_status === 'unpaid' ? () => setDiscounting(true) : undefined}
+              onRemoveDiscount={active && order.payment_status === 'unpaid' ? () => setConfirm('undiscount') : undefined}
+            />
           </div>
         )}
       </Shell>
+
+      {discounting && order && (
+        <DiscountDialog
+          title={`Discount · Order #${num}`}
+          orders={[order]}
+          total={order.total}
+          onClose={() => setDiscounting(false)}
+          onGive={async (discount) => {
+            const updated = await api(`/api/admin/orders/${orderId}/discount`, { method: 'POST', body: discount });
+            setActionError(null);
+            applyUpdate(updated, `Discount given: order #${num} is now ${fmt.money(updated.total)}.`);
+          }}
+        />
+      )}
+
+      <ConfirmDialog
+        open={confirm === 'undiscount'}
+        title="Remove the discount?"
+        message={order ? `Order #${num} goes back to its full amount: the ${fmt.money(order.discount)} discount is taken off the bill.` : ''}
+        confirmLabel="Remove discount"
+        cancelLabel="Keep discount"
+        onCancel={() => setConfirm(null)}
+        onConfirm={async () => {
+          const updated = await api(`/api/admin/orders/${orderId}/discount`, { method: 'DELETE' });
+          setConfirm(null);
+          setActionError(null);
+          applyUpdate(updated, `Discount removed: order #${num} is ${fmt.money(updated.total)}.`);
+        }}
+      />
 
       <ConfirmDialog
         open={confirm === 'cancel'}

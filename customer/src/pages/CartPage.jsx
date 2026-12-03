@@ -17,7 +17,7 @@ import { recordOrder, rememberOrder } from '../lib/orderMemory';
 import { getItem, getJSON, removeItem, setItem, setJSON } from '../lib/storage';
 import { useTable } from '../lib/tableContext';
 import { usePageTitle } from '../lib/usePageTitle';
-import { isTheatre, placeWord } from '../../../shared/venue.js';
+import { businessWord, isOffice, isTheatre, placeWord } from '../../../shared/venue.js';
 
 const checkoutKey = (token) => `mezmitra_checkout_${token}`;
 const codeKey = (token) => `mezmitra_tcode_${token}`; // the table code this device already typed for this table
@@ -38,6 +38,7 @@ export default function CartPage() {
   const cannotPay = available.length === 0;
   // At a theatre an order paid online goes to the kitchen once the money has arrived; a cash order goes at once.
   const theatre = isTheatre(menu.vendor.venue_type);
+  const office = isOffice(menu.vendor.venue_type); // orders as in a restaurant, but brought to the office
   const place = placeWord(menu.vendor.venue_type);
 
   const dishById = useMemo(() => new Map(menu.items.map((i) => [i.id, i])), [menu.items]);
@@ -276,7 +277,7 @@ export default function CartPage() {
                 onChange={(e) => setNote(e.target.value)}
                 maxLength={MAX_NOTE}
                 rows={2}
-                placeholder="e.g. allergic to nuts, bring water first"
+                placeholder={office ? 'e.g. your name, less sugar' : 'e.g. allergic to nuts, bring water first'}
                 className="mt-2 block w-full resize-none rounded-2xl border-0 bg-page px-3 py-2.5 text-ink ring-1 ring-inset ring-line placeholder:text-ink-soft/70"
               />
               <p className="mt-1 text-right text-xs text-ink-soft" aria-hidden="true">
@@ -335,7 +336,7 @@ export default function CartPage() {
                 How would you like to pay?
               </p>
               {cannotPay && (
-                <Alert tone="error" title={`This ${theatre ? 'theatre' : 'restaurant'} can't take orders yet`}>
+                <Alert tone="error" title={`This ${businessWord(menu.vendor.venue_type)} can't take orders yet`}>
                   <p>It hasn&apos;t finished setting up payments. Please ask a member of staff.</p>
                 </Alert>
               )}
@@ -345,8 +346,14 @@ export default function CartPage() {
                     checked={pref === 'counter'}
                     onSelect={() => setPayPref('counter')}
                     icon={<CashIcon className="size-5" />}
-                    title={theatre ? 'Cash at your seat' : 'Pay at the counter'}
-                    text={theatre ? 'The kitchen starts at once. Give the cash to the staff who bring your order.' : 'Settle up with the staff when you are done.'}
+                    title={theatre ? 'Cash at your seat' : office ? 'Cash on delivery' : 'Pay at the counter'}
+                    text={
+                      theatre
+                        ? 'The kitchen starts at once. Give the cash to the staff who bring your order.'
+                        : office
+                          ? 'Give the cash to whoever brings your order.'
+                          : 'Settle up with the staff when you are done.'
+                    }
                   />
                 )}
                 {canOnline && (

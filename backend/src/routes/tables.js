@@ -4,12 +4,13 @@ import QRCode from 'qrcode';
 import { z } from 'zod';
 import { config } from '../config.js';
 import { record } from '../lib/audit.js';
+import { applyDiscount, checkNotPaidOnline, closeOldQrs, discountSchema } from '../lib/discounts.js';
 import { HttpError, conflict, notFound, parse } from '../lib/errors.js';
 import { closeOpenQrs } from '../lib/onlinePayments.js';
 import { forgetAll } from '../lib/rateLimit.js';
 import { settleOpenAttempts } from '../lib/reconcile.js';
 import { inKitchen } from '../lib/orderState.js';
-import { isTheatre } from '../../../shared/venue.js';
+import { isOffice, isTheatre, officeNumber, ONLY_WING } from '../../../shared/venue.js';
 import { loadOrderItems, tableOut } from '../lib/serialize.js';
 import { toRupees } from '../lib/money.js';
 
@@ -39,6 +40,16 @@ const bulkSchema = z.object({
   row_to: rowLetter,
   seat_from: seatNo,
   seat_to: seatNo,
+});
+// A building's offices are made a wing (or several wings) at a time: every office of a run of floors. Floor 0 is the ground floor.
+const wingName = z.string().trim().toUpperCase().regex(/^[A-Z0-9]{1,4}$/, 'Name each wing with up to 4 letters or digits, like A or T2');
+const floorNo = z.number().int().min(0, 'Floors start at 0, the ground floor').max(99);
+const officesSchema = z.object({
+  // Empty for a building with one wing: its numbers then carry no wing letter.
+  wings: z.array(wingName).max(12, 'Add at most 12 wings at a time').default([]),
+  floor_from: floorNo,
+  floor_to: floorNo,
+  per_floor: z.number().int().min(1, 'A floor has at least 1 office').max(99),
 });
 const areaSchema = z.object({ area: z.string().trim().min(1).max(40) });
 // Seats in the order people count them: F2 before F10.
@@ -114,7 +125,42 @@ export function tablesRouter(db) {
     if (!isTheatre(rows[0]?.venue_type)) throw conflict('NOT_A_THEATRE', 'Seats are added in blocks for theatres only. Choose Theatre in Settings first.');
   };
 
-  // A block of seats at once. Seats that exist already are left as they are.
+  // Adds places a block at a time; the ones that exist already are left as they are.
+  const addPlaces = async (vendorId, areas, numbers) => {
+    const { rowCount } = await db.query(
+      `INSERT INTO dining_tables (vendor_id, number, capacity, area, code)
+       SELECT $1, s.number, 1, s.area, s.code FROM unnest($2::text[], $3::text[], $4::text[]) AS s(number, area, code)
+       ON CONFLICT DO NOTHING`,
+      [vendorId, numbers, areas, numbers.map(randomCode)],
+    );
+    return { created: rowCount, already_there: numbers.length - rowCount };
+  };
+
+  router.post('/bulk-offices', async (req, res) => {
+    const body = parse(officesSchema, req.body);
+    const { rows } = await db.query(`SELECT venue_type FROM vendors WHERE id = $1`, [req.vendorId]);
+    if (!isOffice(rows[0]?.venue_type)) throw conflict('NOT_A_BUILDING', 'Offices are added in blocks for office buildings only. The type of business is set by MezMitra.');
+    if (body.floor_to < body.floor_from) throw new HttpError(400, 'VALIDATION_ERROR', 'floor_to: The last floor comes before the first');
+    const wings = [...new Set(body.wings)];
+    const floors = body.floor_to - body.floor_from + 1;
+    const wanted = Math.max(1, wings.length) * floors * body.per_floor;
+    if (wanted > MOST_SEATS_AT_ONCE) {
+      throw new HttpError(400, 'VALIDATION_ERROR', `per_floor: That is ${wanted} offices. Add at most ${MOST_SEATS_AT_ONCE} at a time`);
+    }
+    const areas = [];
+    const numbers = [];
+    for (const wing of wings.length ? wings : ['']) {
+      for (let floor = body.floor_from; floor <= body.floor_to; floor += 1) {
+        for (let n = 1; n <= body.per_floor; n += 1) {
+          areas.push(wing ? `Wing ${wing}` : ONLY_WING);
+          numbers.push(officeNumber(wing, floor, n));
+        }
+      }
+    }
+    res.status(201).json({ data: await addPlaces(req.vendorId, areas, numbers) });
+  });
+
+  // A block of seats at once.
   router.post('/bulk', async (req, res) => {
     const body = parse(bulkSchema, req.body);
     await assertTheatre(req.vendorId);
@@ -130,28 +176,33 @@ export function tablesRouter(db) {
       const row = String.fromCharCode(body.row_from.charCodeAt(0) + r);
       for (let seat = body.seat_from; seat <= body.seat_to; seat += 1) numbers.push(`${body.prefix ? `${body.prefix}-` : ''}${row}${seat}`);
     }
-    const { rowCount } = await db.query(
-      `INSERT INTO dining_tables (vendor_id, number, capacity, area, code)
-       SELECT $1, s.number, 1, $2, s.code FROM unnest($3::text[], $4::text[]) AS s(number, code)
-       ON CONFLICT DO NOTHING`,
-      [req.vendorId, body.area, numbers, numbers.map(randomCode)],
-    );
-    res.status(201).json({ data: { created: rowCount, already_there: wanted - rowCount } });
+    res.status(201).json({ data: await addPlaces(req.vendorId, numbers.map(() => body.area), numbers) });
   });
 
-  // A whole screen's seats at once (to undo a block made by mistake). Orders already placed stay in the history.
+  // A whole screen's seats, or a whole wing's offices, at once (to undo a block made by mistake). Orders already placed stay in
+  // the history.
   router.post('/remove-area', async (req, res) => {
     const { area } = parse(areaSchema, req.body);
-    await assertTheatre(req.vendorId);
+    const { rows: vendor } = await db.query(`SELECT venue_type FROM vendors WHERE id = $1`, [req.vendorId]);
+    const office = isOffice(vendor[0]?.venue_type);
+    if (!office) await assertTheatre(req.vendorId);
     const busy = await db.query(
       `SELECT count(*) AS n FROM orders o JOIN dining_tables t ON t.id = o.table_id
         WHERE t.vendor_id = $1 AND t.area = $2 AND o.status IN ('pending', 'accepted') AND ${inKitchen('o')}`,
       [req.vendorId, area],
     );
-    if (Number(busy.rows[0].n) > 0) throw conflict('SCREEN_BUSY', 'This screen has orders that are not finished. Finish them first.');
+    if (Number(busy.rows[0].n) > 0) {
+      throw office
+        ? conflict('WING_BUSY', 'This wing has orders that are not finished. Finish them first.')
+        : conflict('SCREEN_BUSY', 'This screen has orders that are not finished. Finish them first.');
+    }
     const { rowCount } = await db.query(`DELETE FROM dining_tables WHERE vendor_id = $1 AND area = $2`, [req.vendorId, area]);
-    if (!rowCount) throw notFound('Screen');
-    await record(db, 'seats.removed', { vendorId: req.vendorId, actor: req.vendorEmail, detail: { screen: area, seats: rowCount } });
+    if (!rowCount) throw notFound(office ? 'Wing' : 'Screen');
+    await record(db, office ? 'offices.removed' : 'seats.removed', {
+      vendorId: req.vendorId,
+      actor: req.vendorEmail,
+      detail: office ? { wing: area, offices: rowCount } : { screen: area, seats: rowCount },
+    });
     res.json({ data: { removed: rowCount } });
   });
 
@@ -228,11 +279,14 @@ export function tablesRouter(db) {
         total: toRupees(rows.reduce((n, o) => n + o.total_paise, 0)),
         // For the printed bill.
         subtotal: toRupees(rows.reduce((n, o) => n + o.subtotal_paise, 0)),
+        discount: toRupees(rows.reduce((n, o) => n + o.discount_paise, 0)),
         tax: toRupees(rows.reduce((n, o) => n + o.tax_paise, 0)),
         orders: rows.map((o) => ({
           id: o.id,
           number: o.order_no,
           status: o.status,
+          subtotal: toRupees(o.subtotal_paise),
+          full_tax: toRupees(o.tax_paise + o.discount_tax_paise),
           total: toRupees(o.total_paise),
           created_at: o.created_at,
           items: (items.get(o.id) ?? []).map((i) => ({ name: i.name, quantity: i.quantity, line_total: i.line_total, options: i.options.map((o) => ({ name: o.name })) })),
@@ -280,6 +334,35 @@ export function tablesRouter(db) {
     const { ids, ...summary } = result;
     for (const id of ids) await closeOpenQrs(db, id);
     res.json({ data: { ...summary, method } });
+  });
+
+  // A discount on everything the table still has to pay: split over those orders, so each one's figures stay true. `order_ids` is
+  // the bill staff were looking at, as for taking the cash.
+  const billSchema = z.object({ order_ids: z.array(z.coerce.number().int().positive()).max(500).optional() });
+  const changeBillDiscount = async (req, wanted, shown) => {
+    const table = (await db.query(`SELECT id FROM dining_tables WHERE id = $1 AND vendor_id = $2`, [req.params.id, req.vendorId])).rows[0];
+    if (!table) throw notFound('Table');
+    await checkNotPaidOnline(db, (await openOrders(db, table.id, req.vendorId)).rows.map((o) => o.id));
+    const ids = await db.tx(async (t) => {
+      const { rows } = await openOrders(t, table.id, req.vendorId, { lock: true });
+      if (rows.length === 0) throw conflict('NOTHING_TO_PAY', 'This table has no unpaid orders.');
+      if (shown && (shown.length !== rows.length || rows.some((o) => !shown.includes(Number(o.id))))) {
+        throw conflict('BILL_CHANGED', 'This bill has changed since you opened it. Check it again before giving the discount.');
+      }
+      await applyDiscount(t, rows, wanted, { vendorId: req.vendorId, actor: req.vendorEmail });
+      return rows.map((o) => o.id);
+    });
+    await closeOldQrs(db, ids);
+    return { orders: ids.length };
+  };
+
+  router.post('/:id/discount', async (req, res) => {
+    const { order_ids: shown } = parse(billSchema, req.body ?? {});
+    res.json({ data: await changeBillDiscount(req, parse(discountSchema, { type: req.body?.type, value: req.body?.value }), shown) });
+  });
+
+  router.delete('/:id/discount', async (req, res) => {
+    res.json({ data: await changeBillDiscount(req, null) });
   });
 
   // A new random code (for example after it has been shared): the printed card must be replaced.

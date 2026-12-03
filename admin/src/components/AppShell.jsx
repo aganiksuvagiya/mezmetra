@@ -55,11 +55,11 @@ const NAV = [
   { to: '/settings', label: 'Settings', icon: SettingsIcon },
 ];
 
-/** The menu in the business's own words: a theatre has seats (and prints stickers for them) where a restaurant has tables. */
-function navFor(theatre) {
-  if (!theatre) return NAV;
-  const words = { Tables: 'Seats', 'QR codes': 'QR stickers' };
-  return NAV.map((entry) => (entry.heading === 'Tables' ? { heading: 'Seats', items: entry.items.map((item) => ({ ...item, label: words[item.label] ?? item.label })) } : entry));
+/** The menu in the business's own words: a theatre has seats and a building has offices (and both print stickers) where a restaurant has tables. */
+function navFor(places) {
+  if (places === 'Tables') return NAV;
+  const words = { Tables: places, 'QR codes': 'QR stickers' };
+  return NAV.map((entry) => (entry.heading === 'Tables' ? { heading: places, items: entry.items.map((item) => ({ ...item, label: words[item.label] ?? item.label })) } : entry));
 }
 
 function NavItem({ to, label, icon: Icon, live }) {
@@ -170,7 +170,7 @@ function NotificationBell({ onOpen, open }) {
 
 function Sidebar({ onClose, showClose }) {
   const { vendor, logout } = useAuth();
-  const { theatre } = usePlace();
+  const { words: places } = usePlace();
   return (
     <div className="flex h-full flex-col bg-white">
       <div className="flex h-16 shrink-0 items-center justify-between gap-2 px-4">
@@ -194,7 +194,7 @@ function Sidebar({ onClose, showClose }) {
       </div>
 
       <nav aria-label="Main" className="flex-1 space-y-1 overflow-y-auto px-3 py-2">
-        {navFor(theatre).map((entry) =>
+        {navFor(places).map((entry) =>
           entry.items ? (
             <div key={entry.heading} className="pt-3">
               <p className="px-3 pb-1 text-xs font-medium text-slate-400">{entry.heading}</p>

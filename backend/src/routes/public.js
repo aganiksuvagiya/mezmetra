@@ -21,7 +21,7 @@ import { itemOut, loadOptionGroups, loadPaymentNotes, loadOrderItems, logoUrl, p
 import { markAttemptPaid } from '../lib/onlinePayments.js';
 import { guardedTry } from '../lib/rateLimit.js';
 import { settleOpenAttempts } from '../lib/reconcile.js';
-import { isTheatre, placeWord } from '../../../shared/venue.js';
+import { businessWord, isOffice, isTheatre, placeWord } from '../../../shared/venue.js';
 
 const QR_TOKEN = /^[a-f0-9]{32}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -75,11 +75,12 @@ export function publicRouter(db, { orderLimiter, payLimiter, checkLimiter, guard
     if (!rows[0]) throw notFound('Table');
     // A restaurant the platform owner suspended takes no orders, from any of its tables.
     if (rows[0].suspended_at) {
-      throw conflict('TABLE_UNAVAILABLE', `This ${isTheatre(rows[0].venue_type) ? 'theatre' : 'restaurant'} isn't taking orders right now. Please ask a member of staff.`);
+      throw conflict('TABLE_UNAVAILABLE', `This ${businessWord(rows[0].venue_type)} isn't taking orders right now. Please ask a member of staff.`);
     }
     // A seat sticker carries no code: nobody types one in the dark. An order paid online reaches the kitchen only once the money has
     // arrived; a cash order reaches it at once (a theatre that wants paid orders only switches cash off in Payments).
-    if (isTheatre(rows[0].venue_type)) rows[0].table_code_mode = 'off';
+    // An office's sticker carries none either: the code is on the office's own wall or desk.
+    if (isTheatre(rows[0].venue_type) || isOffice(rows[0].venue_type)) rows[0].table_code_mode = 'off';
     return rows[0];
   };
 
@@ -271,13 +272,13 @@ export function publicRouter(db, { orderLimiter, payLimiter, checkLimiter, guard
         const offered = optionsFrom(await paymentSettings(t, table.vendor_id));
         const available = [offered.cash && 'counter', (offered.razorpay || offered.phonepe) && 'online'].filter(Boolean);
         if (available.length === 0) {
-          throw conflict('PAYMENTS_NOT_SET_UP', `This ${isTheatre(table.venue_type) ? 'theatre' : 'restaurant'} hasn't finished setting up payments, so it can't take orders yet. Please ask a member of staff.`);
+          throw conflict('PAYMENTS_NOT_SET_UP', `This ${businessWord(table.venue_type)} hasn't finished setting up payments, so it can't take orders yet. Please ask a member of staff.`);
         }
         // When the diner's page names no way of paying: a theatre's order is an online one if it can be, so that it is paid first.
         const theatre = isTheatre(table.venue_type);
         const payPref = body.pay_pref ?? (theatre && available.includes('online') ? 'online' : available[0]);
         if (body.pay_pref && !available.includes(body.pay_pref)) {
-          throw conflict('PAYMENT_METHOD_UNAVAILABLE', "That way of paying isn't available at this restaurant right now. Please choose another one.");
+          throw conflict('PAYMENT_METHOD_UNAVAILABLE', `That way of paying isn't available at this ${businessWord(table.venue_type)} right now. Please choose another one.`);
         }
 
         // Prices always come from the database, never from the client.
@@ -480,7 +481,8 @@ export function publicRouter(db, { orderLimiter, payLimiter, checkLimiter, guard
     if (payment.order_id !== attempt.provider_order_id || !coversAmount(payment.amount, attempt.amount_paise)) {
       throw new HttpError(400, 'PAYMENT_NOT_FOUND', 'We could not match this payment to your order.');
     }
-    const wanted = order.status !== 'cancelled' && order.payment_status === 'unpaid';
+    // Money still held is taken only for the bill as it stands: not for an amount from before a discount was given.
+    const wanted = order.status !== 'cancelled' && order.payment_status === 'unpaid' && attempt.amount_paise === order.total_paise;
     if (payment.status === 'authorized' && wanted) {
       payment = await captureRazorpayPayment({ ...creds, paymentId, amountPaise: Number(payment.amount), currency: payment.currency }).catch(
         () => fetchRazorpayPayment({ ...creds, paymentId }), // it may have been taken meanwhile
@@ -492,7 +494,7 @@ export function publicRouter(db, { orderLimiter, payLimiter, checkLimiter, guard
     }
     // Held but deliberately not taken (the order is cancelled or paid another way): Razorpay releases it by itself.
     if (!wanted) {
-      throw conflict('PAYMENT_NOT_TAKEN', 'This payment was not taken, because the order is cancelled, already paid or refunded. Any amount held by your bank comes back to you.');
+      throw conflict('PAYMENT_NOT_TAKEN', 'This payment was not taken, because the order is cancelled, already paid or refunded, or its bill has changed. Any amount held by your bank comes back to you.');
     }
     // A 5xx on purpose: the order page tries the confirmation again and tells the diner not to pay twice.
     throw new HttpError(503, 'PAYMENT_NOT_CAPTURED', "Your payment isn't confirmed yet. Please don't pay again; show this screen to a member of staff.");

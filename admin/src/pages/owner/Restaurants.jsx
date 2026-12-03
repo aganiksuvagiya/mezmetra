@@ -10,6 +10,7 @@ import { useFmt } from '../../lib/useFmt.js';
 import AddRestaurantDialog from './AddRestaurantDialog.jsx';
 import { Avatar, buttonClass, Figures, Label, Panel, Segmented, Title } from './ui.jsx';
 import { placeWord } from '../../../../shared/venue.js';
+import { TYPE_LABEL } from './VenueChoice.jsx';
 
 const PER_PAGE = 20;
 
@@ -32,7 +33,7 @@ function RestaurantRow({ r, fmt }) {
           <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span className={`truncate text-[0.9375rem] font-semibold ${suspended ? 'k-l2' : ''}`}>{r.name}</span>
             {r.is_platform_owner && <Label tone="blue">Platform owner</Label>}
-            {r.venue_type === 'theatre' && <Label>Theatre</Label>}
+            {r.venue_type !== 'restaurant' && <Label>{TYPE_LABEL[r.venue_type]}</Label>}
             {suspended && <Label tone="red">Suspended</Label>}
           </p>
           <p className="k-l2 truncate text-[0.8125rem]">{r.email}</p>

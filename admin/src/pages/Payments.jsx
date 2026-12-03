@@ -72,7 +72,7 @@ function PaymentsForm({ settings, onSaved }) {
 
   // Only the ways of paying the product offers right now are shown.
   const avail = methodsAvailable(settings);
-  const { theatre } = usePlace();
+  const { theatre, office } = usePlace();
   const showCash = avail.has('cash');
   const showRazorpay = avail.has('razorpay');
   const showPhonepe = avail.has('phonepe');
@@ -251,11 +251,13 @@ function PaymentsForm({ settings, onSaved }) {
           {showCash && (
             <div>
               <SwitchField
-                label={theatre ? 'Cash at the seat' : 'Pay at counter (cash)'}
+                label={theatre ? 'Cash at the seat' : office ? 'Cash on delivery' : 'Pay at counter (cash)'}
                 description={
                   theatre
                     ? 'People order from their seat and pay your staff in cash; the order goes to the kitchen at once. You record the payment in Orders.'
-                    : 'Diners order from the table and pay staff at the counter. You record the payment in Orders.'
+                    : office
+                      ? 'People order from their office and pay your staff in cash when it arrives. You record the payment in Orders, or on the office’s bill.'
+                      : 'Diners order from the table and pay staff at the counter. You record the payment in Orders.'
                 }
                 checked={cash}
                 onChange={(v) => {

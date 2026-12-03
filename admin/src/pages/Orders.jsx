@@ -25,7 +25,7 @@ import OrderDetailModal from './orders/OrderDetailModal.jsx';
 import { usePlace } from '../lib/usePlace.js';
 import { byNumber } from '../lib/seats.js';
 
-const ATTENTION = { paid_twice: 'Paid twice', cancelled_paid: 'Cancelled but paid', refund_failed: 'Refund failed', refund_unconfirmed: 'Refund not confirmed' };
+const ATTENTION = { paid_twice: 'Paid twice', cancelled_paid: 'Cancelled but paid', refund_failed: 'Refund failed', refund_unconfirmed: 'Refund not confirmed', amount_differs: 'Paid amount differs from the bill' };
 
 const PER_PAGE = 12;
 const REFRESH_MS = 8000;

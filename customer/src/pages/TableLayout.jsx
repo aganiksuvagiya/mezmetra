@@ -11,7 +11,7 @@ import { describeDropped, reconcileLines, useCart } from '../lib/cart';
 import { TABLE_TOKEN_RE } from '../lib/ids';
 import { applyTheme } from '../lib/theme';
 import { usePageTitle } from '../lib/usePageTitle';
-import { isTheatre } from '../../../shared/venue.js';
+import { isOffice, isTheatre } from '../../../shared/venue.js';
 
 const STALE_AFTER_MS = 2 * 60_000;
 
@@ -101,7 +101,7 @@ function TableShell({ token }) {
   return (
     <>
       <Outlet context={{ token, menu: state.menu, cart, refreshMenu }} />
-      {onMenu && <Dock token={token} vendorName={state.menu.vendor.name} theatre={isTheatre(state.menu.vendor.venue_type)} count={cart.count} subtotalPaise={cart.subtotalPaise} />}
+      {onMenu && <Dock token={token} vendorName={state.menu.vendor.name} theatre={isTheatre(state.menu.vendor.venue_type)} office={isOffice(state.menu.vendor.venue_type)} count={cart.count} subtotalPaise={cart.subtotalPaise} />}
     </>
   );
 }
@@ -122,7 +122,7 @@ function TableError({ error, onRetry }) {
             </LinkButton>
           }
         >
-          Ask a member of staff for help, or try scanning the code on your table again.
+          Ask a member of staff for help, or try scanning your QR code again.
         </EmptyState>
       </main>
     );
@@ -133,7 +133,7 @@ function TableError({ error, onRetry }) {
       <main className="flex min-h-dvh flex-col justify-center">
         <EmptyState
           icon={<AlertIcon className="size-8" />}
-          title="This table isn't taking orders"
+          title="Not taking orders right now"
           action={
             <Button onClick={onRetry} variant="secondary" block>
               Try again

@@ -1083,7 +1083,7 @@ describe('sales reports (summary, CSV, PDF)', () => {
     assert.match(r.headers.get('content-type'), /^text\/csv/);
     assert.match(r.headers.get('content-disposition'), /attachment; filename="orders-\d{4}-\d{2}-\d{2}\.csv"/);
     const text = r.body.toString('utf8');
-    assert.ok(text.startsWith('﻿Order no,Placed at,Paid at,Table,Status,Payment status,Payment method,Dishes,Subtotal,Tax,Total\r\n'));
+    assert.ok(text.startsWith('﻿Order no,Placed at,Paid at,Table,Status,Payment status,Payment method,Dishes,Subtotal,Discount,Tax,Total\r\n'));
     const lines = text.slice(1).trim().split('\r\n');
     assert.ok(lines.length - 1 >= summary.placed.total, 'a row for every order placed (and paid) today');
     const paidRow = lines.find((l) => l.includes(',paid,'));

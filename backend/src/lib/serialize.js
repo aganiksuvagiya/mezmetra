@@ -16,7 +16,7 @@ export const vendorOut = (v, kitchen = null) => ({
   currency: v.currency,
   timezone: v.timezone,
   tax_percent: Number(v.tax_percent),
-  // 'restaurant' (tables) or 'theatre' (seats; an online order is paid before the kitchen sees it).
+  // 'restaurant' (tables), 'theatre' (seats; an online order is paid before the kitchen sees it) or 'office' (offices of a building).
   venue_type: v.venue_type ?? 'restaurant',
   // Printed on bills; empty strings are left out of them.
   bill_name: v.bill_name ?? '',
@@ -190,6 +190,8 @@ const orderBase = (o, items) => ({
   payment_status: o.payment_status,
   payment_method: o.payment_method,
   subtotal: toRupees(o.subtotal_paise),
+  // Money staff took off the dishes; the tax and the total are what is then owed.
+  discount: toRupees(o.discount_paise),
   tax: toRupees(o.tax_paise),
   total: toRupees(o.total_paise),
   note: o.note,
@@ -212,6 +214,8 @@ export const adminOrderOut = (o, items, notes) => ({
   id: o.id,
   ...orderBase(o, items),
   pay_pref: o.pay_pref,
+  // The tax of the bill before any discount: what a new discount is worked out from.
+  full_tax: toRupees(o.tax_paise + o.discount_tax_paise),
   extra_payments: notes?.extras ?? [],
   // Of the payment that paid the order: null (nothing given back), 'pending', 'processed' or 'failed'.
   refund_state: notes?.refundState ?? null,

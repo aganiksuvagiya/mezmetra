@@ -23,11 +23,13 @@ export function amountInWords(rupees) {
  * shows it as one "Tax" line. The rate is named only when it gives this tax (the restaurant may have changed its rate since).
  * `orders` is how many orders are added up: each was rounded to a paisa by itself.
  */
-export function taxLines({ subtotal, tax, orders = 1 }, { gstin, tax_percent: percent }) {
+export function taxLines({ subtotal, discount = 0, tax, orders = 1 }, { gstin, tax_percent: percent }) {
   const paise = Math.round(Number(tax) * 100);
   if (paise <= 0) return [];
   const rate = Number(percent);
-  const fits = rate > 0 && Math.abs(Math.round((Math.round(Number(subtotal) * 100) * rate) / 100) - paise) <= orders - 1;
+  // Tax is charged on the dishes less any discount; working a discount out can move each order by one more paisa.
+  const taxed = Math.round(Number(subtotal) * 100) - Math.round(Number(discount) * 100);
+  const fits = rate > 0 && Math.abs(Math.round((taxed * rate) / 100) - paise) <= orders - 1 + (Number(discount) > 0 ? orders : 0);
   if (!gstin) return [{ label: fits ? `Tax (${rate}%)` : 'Tax', amount: paise / 100 }];
   const half = Math.round(paise / 2);
   const part = fits ? ` ${Number((rate / 2).toFixed(3))}%` : '';

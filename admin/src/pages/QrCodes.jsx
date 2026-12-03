@@ -12,9 +12,10 @@ import { useDocumentTitle, useQuery } from '../lib/hooks.js';
 import StickerPage from './tables/StickerPage.jsx';
 import { usePlace } from '../lib/usePlace.js';
 
-/** A restaurant prints a card for each table; a theatre prints small stickers for its seats, a screen at a time. */
+/** A restaurant prints a card for each table; a theatre or an office building prints stickers, a screen or a wing at a time. */
 export default function QrCodes() {
-  return usePlace().theatre ? <StickerPage /> : <TableCards />;
+  const { theatre, office } = usePlace();
+  return theatre || office ? <StickerPage /> : <TableCards />;
 }
 
 function TableCards() {

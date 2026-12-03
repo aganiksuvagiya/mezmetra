@@ -39,7 +39,7 @@ export function reportsRouter(db) {
     const params = [vendorId, from, to, vendor.timezone];
     const { rows } = await db.query(
       `SELECT o.id, o.order_no, o.table_number, o.status, o.payment_status, o.payment_method,
-              o.subtotal_paise, o.tax_paise, o.total_paise, o.created_at, o.paid_at,
+              o.subtotal_paise, o.discount_paise, o.tax_paise, o.total_paise, o.created_at, o.paid_at,
               ((o.created_at AT TIME ZONE $4)::date BETWEEN $2::date AND $3::date) AS placed_in_range,
               (o.payment_status = 'paid' AND (o.paid_at AT TIME ZONE $4)::date BETWEEN $2::date AND $3::date) AS paid_in_range,
               (SELECT string_agg(oi.quantity::text || ' x ' || oi.name, '; ' ORDER BY oi.id) FROM order_items oi WHERE oi.order_id = o.id) AS items
@@ -69,6 +69,7 @@ export function reportsRouter(db) {
       payment_status: o.payment_status,
       payment_method: o.payment_method,
       subtotal: toRupees(o.subtotal_paise),
+      discount: toRupees(o.discount_paise),
       tax: toRupees(o.tax_paise),
       total: toRupees(o.total_paise),
       created_at: o.created_at,
@@ -86,6 +87,7 @@ export function reportsRouter(db) {
       sales: {
         orders: paid.length,
         subtotal: sum(paid, 'subtotal'),
+        discount: sum(paid, 'discount'),
         tax: sum(paid, 'tax'),
         total: sum(paid, 'total'),
         by_method: methodsFor(paid.map((o) => o.payment_method)).map((method) => {
@@ -119,7 +121,7 @@ export function reportsRouter(db) {
         : '';
     const money = (n) => n.toFixed(2);
     const rows = [
-      ['Order no', 'Placed at', 'Paid at', placeWord(vendor.venue_type), 'Status', 'Payment status', 'Payment method', 'Dishes', 'Subtotal', 'Tax', 'Total'],
+      ['Order no', 'Placed at', 'Paid at', placeWord(vendor.venue_type), 'Status', 'Payment status', 'Payment method', 'Dishes', 'Subtotal', 'Discount', 'Tax', 'Total'],
       ...orders.map((o) => [
         o.number,
         stamp(o.created_at),
@@ -130,6 +132,7 @@ export function reportsRouter(db) {
         o.payment_method ?? '',
         o.items,
         money(o.subtotal),
+        money(o.discount),
         money(o.tax),
         money(o.total),
       ]),

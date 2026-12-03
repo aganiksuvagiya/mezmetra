@@ -1,9 +1,15 @@
 const CHOICES = [
   { value: 'restaurant', title: 'Restaurant or café', text: 'A QR code on each table. Orders reach the kitchen at once; diners pay at the counter or online.' },
   { value: 'theatre', title: 'Theatre or cinema', text: 'A QR sticker on each seat. Online orders reach the kitchen once paid; cash orders reach it at once.' },
+  { value: 'office', title: 'Office building', text: 'A QR sticker in each office, by wing and floor. Orders reach the kitchen at once; cash on delivery or online.' },
 ];
 
-/** The platform owner's choice of what a customer is: a restaurant or a theatre. */
+/** How each type is written in the owner console. */
+export const TYPE_LABEL = { restaurant: 'Restaurant', theatre: 'Theatre', office: 'Office building' };
+/** What the field for a customer's name is called. */
+export const NAME_LABEL = { restaurant: 'Restaurant name', theatre: 'Theatre name', office: 'Business name' };
+
+/** The platform owner's choice of what a customer is: a restaurant, a theatre or an office building. */
 export default function VenueChoice({ value, onChange }) {
   return (
     <fieldset className="min-w-0">

@@ -8,6 +8,7 @@ import { api, splitFieldErrors } from '../../lib/api.js';
 import { changedFields } from '../../lib/forms.js';
 import { useAction, useQuery } from '../../lib/hooks.js';
 import { usePlace } from '../../lib/usePlace.js';
+import { ONLY_WING } from '../../../../shared/venue.js';
 
 const toPayload = (v) => ({
   number: v.number.trim(),
@@ -19,7 +20,10 @@ const toPayload = (v) => ({
 /** Add/edit a table. Editing sends only the fields that changed (so changing seats never touches the active flag). */
 export default function TableFormModal({ table, screen, onClose, onSaved }) {
   const isEdit = Boolean(table);
-  const { theatre, word, lower } = usePlace();
+  const { theatre, office, word, lower } = usePlace();
+  // Seats and offices are places for ordering from; only a table says how many it seats.
+  const isDiningTable = !theatre && !office;
+  const areaWord = theatre ? 'Screen' : office ? 'Wing' : 'Area';
   const toast = useToast();
   const [run, busy] = useAction();
   const listId = useId();
@@ -27,8 +31,8 @@ export default function TableFormModal({ table, screen, onClose, onSaved }) {
 
   const [values, setValues] = useState({
     number: table?.number ?? '',
-    capacity: String(table?.capacity ?? (theatre ? 1 : 4)),
-    area: table?.area ?? (theatre ? screen || 'Screen 1' : 'Indoor'),
+    capacity: String(table?.capacity ?? (isDiningTable ? 4 : 1)),
+    area: table?.area ?? (theatre ? screen || 'Screen 1' : office ? screen || ONLY_WING : 'Indoor'),
     is_active: table?.is_active ?? true,
   });
   const [errors, setErrors] = useState({});
@@ -47,7 +51,7 @@ export default function TableFormModal({ table, screen, onClose, onSaved }) {
     const seats = values.capacity.trim();
     if (!/^\d+$/.test(seats) || Number(seats) < 1 || Number(seats) > 100) next.capacity = 'Enter a whole number from 1 to 100.';
     const area = values.area.trim();
-    if (!area) next.area = theatre ? 'Enter the screen, like Screen 1.' : 'Enter an area, like Indoor or Terrace.';
+    if (!area) next.area = theatre ? 'Enter the screen, like Screen 1.' : office ? 'Enter the wing, like Wing A.' : 'Enter an area, like Indoor or Terrace.';
     else if (area.length > 40) next.area = 'Keep it under 40 characters.';
     return next;
   };
@@ -110,11 +114,11 @@ export default function TableFormModal({ table, screen, onClose, onSaved }) {
     >
       <div className="space-y-4">
         {formError && <Alert>{formError}</Alert>}
-        <Input label={`${word} number`} value={values.number} onChange={set('number')} error={errors.number} required maxLength={30} placeholder={theatre ? 'e.g. S1-A7' : 'e.g. T-07'} />
-        <div className={theatre ? '' : 'grid gap-4 sm:grid-cols-2'}>
-          {!theatre && <Input label="Seats" value={values.capacity} onChange={set('capacity')} error={errors.capacity} required inputMode="numeric" />}
+        <Input label={`${word} number`} value={values.number} onChange={set('number')} error={errors.number} required maxLength={30} placeholder={theatre ? 'e.g. S1-A7' : office ? 'e.g. A-304' : 'e.g. T-07'} />
+        <div className={isDiningTable ? 'grid gap-4 sm:grid-cols-2' : ''}>
+          {isDiningTable && <Input label="Seats" value={values.capacity} onChange={set('capacity')} error={errors.capacity} required inputMode="numeric" />}
           <div>
-            <Input label={theatre ? 'Screen' : 'Area'} list={listId} value={values.area} onChange={set('area')} error={errors.area} required maxLength={40} autoComplete="off" />
+            <Input label={areaWord} list={listId} value={values.area} onChange={set('area')} error={errors.area} required maxLength={40} autoComplete="off" />
             <datalist id={listId}>
               {(areas.data ?? []).map((a) => (
                 <option key={a} value={a} />

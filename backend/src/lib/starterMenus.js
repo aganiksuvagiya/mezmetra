@@ -1,5 +1,5 @@
-// A sample menu a new customer can start with, so their menu fits what they are from the first minute: a restaurant's dishes or a
-// theatre's counter. The prices are only examples; the customer changes or deletes everything in Menu like any dish of their own.
+// A sample menu a new customer can start with, so their menu fits what they are from the first minute: a restaurant's dishes, a
+// theatre's counter or an office building's canteen. The prices are only examples; the customer changes or deletes everything in Menu like any dish of their own.
 // All of it is vegetarian. (Dish names are read out in Hindi through admin/src/lib/hindiWords.js.)
 
 export const STARTER_MENUS = {
@@ -12,6 +12,11 @@ export const STARTER_MENUS = {
   theatre: [
     { category: 'Popcorn & Snacks', items: [['Salted Popcorn', 150], ['Caramel Popcorn', 180], ['Cheese Nachos', 200], ['French Fries', 120], ['Samosa (2 pcs)', 80]] },
     { category: 'Drinks', items: [['Cold Drink', 100], ['Coffee', 90], ['Water Bottle', 30]] },
+  ],
+  office: [
+    { category: 'Tea & Coffee', items: [['Cutting Chai', 15], ['Masala Chai', 20], ['Coffee', 30]] },
+    { category: 'Snacks', items: [['Samosa (2 pcs)', 40], ['Vada Pav', 30], ['Veg Sandwich', 60], ['Poha', 40], ['Masala Maggi', 50]] },
+    { category: 'Cold Drinks', items: [['Chaas', 25], ['Cold Drink', 40], ['Water Bottle', 20]] },
   ],
 };
 

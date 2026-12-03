@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { Button } from '../../components/Button.jsx';
+import ConfirmDialog from '../../components/ConfirmDialog.jsx';
+import DiscountDialog from '../../components/DiscountDialog.jsx';
 import { Alert, ErrorState } from '../../components/EmptyState.jsx';
 import { PrinterIcon } from '../../components/icons.jsx';
 import Modal from '../../components/Modal.jsx';
@@ -8,6 +10,7 @@ import { useToast } from '../../components/Toast.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { api } from '../../lib/api.js';
 import { billOfTable, printBill } from '../../lib/billSlip.js';
+import { usePlace } from '../../lib/usePlace.js';
 import { useAction, useQuery } from '../../lib/hooks.js';
 import { useFmt } from '../../lib/useFmt.js';
 
@@ -21,13 +24,23 @@ export default function TableBillModal({ table, onClose, onChanged }) {
   const fmt = useFmt();
   const toast = useToast();
   const { vendor } = useAuth();
+  const place = usePlace(); // a table, or an office of a building
   const q = useQuery(() => api(`/api/admin/tables/${table.id}/bill`), [table.id], { interval: 8000 });
   const [run, busy] = useAction();
   const [confirm, setConfirm] = useState(false); // "Paid by cash" was pressed and waits for the "Yes"
   const [error, setError] = useState(null);
+  const [discounting, setDiscounting] = useState(false);
+  const [removing, setRemoving] = useState(false); // "Remove" was pressed on the discount and waits for the "Yes"
 
   const cashOffered = vendor?.payment_methods?.includes('cash') ?? true;
   const bill = q.data;
+
+  // The orders the discount is for, so that a bill that changed meanwhile is not discounted unseen.
+  const changeDiscount = async (method, discount) => {
+    await api(`/api/admin/tables/${table.id}/discount`, { method, ...(discount && { body: { ...discount, order_ids: bill.orders.map((o) => o.id) } }) });
+    await q.reload();
+    onChanged?.();
+  };
 
   const settle = () =>
     run(async () => {
@@ -36,7 +49,7 @@ export default function TableBillModal({ table, onClose, onChanged }) {
         // The orders being paid for: if the bill has changed meanwhile, the server records nothing and says so.
         const body = { method: 'cash', order_ids: bill.orders.map((o) => o.id) };
         const done = await api(`/api/admin/tables/${table.id}/settle`, { method: 'POST', body });
-        toast.success(`${done.settled} ${done.settled === 1 ? 'order' : 'orders'} paid (${fmt.money(done.total)}) for table ${table.number}.`);
+        toast.success(`${done.settled} ${done.settled === 1 ? 'order' : 'orders'} paid (${fmt.money(done.total)}) for ${place.lower} ${table.number}.`);
         onChanged?.();
         onClose();
       } catch (e) {
@@ -75,14 +88,15 @@ export default function TableBillModal({ table, onClose, onChanged }) {
   );
 
   return (
-    <Modal title={`Bill · Table ${table.number}`} description="Everything this table has ordered that is not paid yet." size="md" onClose={onClose} footer={footer}>
+    <>
+    <Modal title={`Bill · ${place.word} ${table.number}`} description={`Everything this ${place.lower} has ordered that is not paid yet.`} size="md" onClose={onClose} footer={footer}>
       {q.loading && <Skeleton className="h-32 rounded-xl" />}
       {!q.loading && !bill && <ErrorState error={q.error} onRetry={q.reload} title="Couldn't load the bill" />}
       {bill && (
         <div className="space-y-4">
           {error && <Alert>{error}</Alert>}
           {bill.count === 0 ? (
-            <p className="rounded-xl bg-slate-50 px-4 py-6 text-center text-sm text-slate-600">Nothing to pay: this table has no unpaid orders.</p>
+            <p className="rounded-xl bg-slate-50 px-4 py-6 text-center text-sm text-slate-600">Nothing to pay: this {place.lower} has no unpaid orders.</p>
           ) : (
             <>
               <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200">
@@ -98,10 +112,28 @@ export default function TableBillModal({ table, onClose, onChanged }) {
                   </li>
                 ))}
               </ul>
-              <p className="flex items-baseline justify-between gap-3 rounded-xl bg-slate-50 px-4 py-3 text-base font-bold text-slate-900">
-                <span>Total to collect</span>
-                <span className="tabular-nums">{fmt.money(bill.total)}</span>
-              </p>
+              <div className="rounded-xl bg-slate-50 px-4 py-3">
+                {bill.discount > 0 && (
+                  <p className="mb-2 flex items-baseline justify-between gap-3 text-sm">
+                    <span className="text-slate-600">
+                      Discount
+                      <button type="button" onClick={() => setRemoving(true)} className="ml-2 text-xs font-semibold text-red-700 underline underline-offset-2">
+                        Remove
+                      </button>
+                    </span>
+                    <span className="tabular-nums text-emerald-700">− {fmt.money(bill.discount)}</span>
+                  </p>
+                )}
+                <p className="flex items-baseline justify-between gap-3 text-base font-bold text-slate-900">
+                  <span>Total to collect</span>
+                  <span className="tabular-nums">{fmt.money(bill.total)}</span>
+                </p>
+              </div>
+              {!confirm && (
+                <Button variant="secondary" size="sm" onClick={() => setDiscounting(true)}>
+                  {bill.discount > 0 ? 'Change discount' : 'Give discount'}
+                </Button>
+              )}
               {confirm && (
                 <Alert tone="warning">
                   Only press <strong>Yes</strong> once the {fmt.money(bill.total)} has really arrived. All {bill.count} {bill.count === 1 ? 'order' : 'orders'} will be marked paid.
@@ -112,5 +144,31 @@ export default function TableBillModal({ table, onClose, onChanged }) {
         </div>
       )}
     </Modal>
+    {discounting && bill && (
+      <DiscountDialog
+        title={`Discount · ${place.word} ${table.number}`}
+        orders={bill.orders}
+        total={bill.total}
+        onClose={() => setDiscounting(false)}
+        onGive={async (discount) => {
+          await changeDiscount('POST', discount);
+          toast.success(`Discount given on the bill of ${place.lower} ${table.number}.`);
+        }}
+      />
+    )}
+    <ConfirmDialog
+      open={removing}
+      title="Remove the discount?"
+      message={bill ? `The bill goes back to its full amount: the ${fmt.money(bill.discount)} discount is taken off.` : ''}
+      confirmLabel="Remove discount"
+      cancelLabel="Keep discount"
+      onCancel={() => setRemoving(false)}
+      onConfirm={async () => {
+        await changeDiscount('DELETE');
+        setRemoving(false);
+        toast.success(`Discount removed from the bill of ${place.lower} ${table.number}.`);
+      }}
+    />
+    </>
   );
 }

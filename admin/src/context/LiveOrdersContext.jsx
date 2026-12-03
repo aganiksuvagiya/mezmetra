@@ -7,7 +7,7 @@ import { formatMoney } from '../lib/format.js';
 import { useQuery } from '../lib/hooks.js';
 import { announceOrders, announceRequests, audioRunning, playOrderChime, readSoundPref, soundSupported, speakSample, voiceActive, unlockAudio, writeSoundPref } from '../lib/orderAlert.js';
 import { printOrderSlips, readAutoSlip } from '../lib/orderSlip.js';
-import { isTheatre, placeWord } from '../../../shared/venue.js';
+import { isOffice, isTheatre, placeWord } from '../../../shared/venue.js';
 
 const noop = () => {};
 const LiveOrdersContext = createContext({
@@ -114,8 +114,8 @@ export function LiveOrdersProvider({ children }) {
     if (latest.current.soundOn) {
       if (voiceActive()) {
         playOrderChime(1);
-        const theatre = isTheatre(latest.current.vendor?.venue_type);
-        setTimeout(() => announceOrders(fresh, { theatre }), 900); // let the chime finish first
+        const venue = latest.current.vendor?.venue_type;
+        setTimeout(() => announceOrders(fresh, { theatre: isTheatre(venue), office: isOffice(venue) }), 900); // let the chime finish first
       } else {
         playOrderChime();
       }
@@ -155,11 +155,13 @@ export function LiveOrdersProvider({ children }) {
     const fresh = rq.data.filter((r) => r.id > newestRequest.current);
     newestRequest.current = Math.max(newestRequest.current, newest);
     if (fresh.length === 0) return;
-    const theatre = isTheatre(latest.current.vendor?.venue_type);
-    const text = fresh.map((r) => `${theatre ? 'Seat' : 'Table'} ${r.table_number} ${r.kind === 'bill' ? 'wants the bill' : theatre ? 'is calling staff' : 'is calling the waiter'}`).join(' · ');
+    const venue = latest.current.vendor?.venue_type;
+    const theatre = isTheatre(venue);
+    const office = isOffice(venue);
+    const text = fresh.map((r) => `${placeWord(venue)} ${r.table_number} ${r.kind === 'bill' ? 'wants the bill' : theatre || office ? 'is calling staff' : 'is calling the waiter'}`).join(' · ');
     if (latest.current.soundOn) {
       playOrderChime(1);
-      if (voiceActive()) setTimeout(() => announceRequests(fresh, { theatre }), 900);
+      if (voiceActive()) setTimeout(() => announceRequests(fresh, { theatre, office }), 900);
     }
     toast.info(text);
     if (document.visibilityState !== 'visible' && typeof Notification !== 'undefined' && Notification.permission === 'granted') {

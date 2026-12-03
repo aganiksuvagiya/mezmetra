@@ -19,7 +19,7 @@ import { dropRecentOrder, forgetLastOrder, isFinished, recordOrder, tableForOrde
 import { applyTheme } from '../lib/theme';
 import { formatTime } from '../lib/time';
 import { useOrder } from '../lib/useOrder';
-import { isTheatre, placeWord } from '../../../shared/venue.js';
+import { businessWord, isOffice, isTheatre, placeWord } from '../../../shared/venue.js';
 import { usePageTitle } from '../lib/usePageTitle';
 
 const HEADLINE = {
@@ -35,9 +35,15 @@ const THEATRE_HEADLINE = {
   completed: ['Order delivered', 'Enjoy the show!'],
 };
 
+// Where an office building says something else: the order is brought to the office.
+const OFFICE_HEADLINE = {
+  ready: ['Your order is ready!', 'The kitchen has finished it. It is on its way to your office.'],
+  completed: ['Order delivered', 'Enjoy!'],
+};
+
 /** What a cancelled order says about the money: a payment can still arrive for it, and then "not charged" would be untrue. */
 function cancelledText(order) {
-  const business = isTheatre(order.vendor?.venue_type) ? 'theatre' : 'restaurant';
+  const business = businessWord(order.vendor?.venue_type);
   if (order.payment_status === 'paid') return `This order was cancelled, but your payment reached the ${business}. Please ask a member of staff to return it.`;
   if (order.payment_status === 'refunded') {
     return order.refund_pending
@@ -137,10 +143,12 @@ function OrderView({ orderToken }) {
   const cancelled = order.status === 'cancelled';
   const isReady = order.status === 'accepted' && Boolean(order.ready_at);
   const theatre = isTheatre(order.vendor.venue_type);
+  const office = isOffice(order.vendor.venue_type);
   const place = placeWord(order.vendor.venue_type);
   const awaiting = Boolean(order.awaiting_payment);
   const stage = isReady ? 'ready' : order.status;
-  const [headline, sub] = (theatre && THEATRE_HEADLINE[awaiting ? 'awaiting' : stage]) || HEADLINE[stage] || ['Order update', ''];
+  const [headline, sub] =
+    (theatre && THEATRE_HEADLINE[awaiting ? 'awaiting' : stage]) || (office && OFFICE_HEADLINE[stage]) || HEADLINE[stage] || ['Order update', ''];
   const payment = <PaymentCard order={order} onPaid={applyOrder} onRefresh={refresh} />;
 
   return (
@@ -195,7 +203,7 @@ function OrderView({ orderToken }) {
                 {sub && <p className="mt-1 text-sm text-ink-soft">{sub}</p>}
               </div>
             </div>
-            <StatusStepper status={order.status} ready={isReady} theatre={theatre} awaiting={awaiting} paid={order.payment_status === 'paid'} />
+            <StatusStepper status={order.status} ready={isReady} theatre={theatre} office={office} awaiting={awaiting} paid={order.payment_status === 'paid'} />
             <p className="mt-4 text-xs text-ink-soft">This page updates automatically - no need to refresh.</p>
           </section>
         )}
@@ -209,7 +217,7 @@ function OrderView({ orderToken }) {
           </h2>
           <OrderItems items={order.items} />
           <div className="mt-4 border-t border-line pt-4">
-            <BillSummary subtotal={order.subtotal} tax={order.tax} total={order.total} />
+            <BillSummary subtotal={order.subtotal} discount={order.discount} tax={order.tax} total={order.total} />
           </div>
           {order.note && (
             <div className="mt-4 rounded-2xl bg-page px-3 py-2.5 text-sm">
@@ -231,7 +239,7 @@ function OrderView({ orderToken }) {
           ) : (
             <p className="text-center text-sm text-ink-soft">{`To order more, scan the QR code on your ${place.toLowerCase()} again.`}</p>
           )}
-          {tableToken && !cancelled && <ServiceButtons tableToken={tableToken} grid theatre={theatre} />}
+          {tableToken && !cancelled && <ServiceButtons tableToken={tableToken} grid theatre={theatre} office={office} />}
         </section>
 
         {order.can_cancel && <CancelOrder order={order} onCancelled={applyOrder} onRefresh={refresh} />}

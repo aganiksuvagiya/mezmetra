@@ -45,8 +45,8 @@ const toPayload = (v) => ({ name: v.name.trim(), tax_percent: Number(v.tax_perce
 export default function Settings() {
   useDocumentTitle('Settings');
   const { vendor, updateVendor, logout } = useAuth();
-  const { theatre } = usePlace();
-  const business = theatre ? 'theatre' : 'restaurant';
+  const { theatre, office, business } = usePlace();
+  const nameLabel = office ? 'Business name' : theatre ? 'Theatre name' : 'Restaurant name';
   const toast = useToast();
   const [run, busy] = useAction();
   const listId = useId();
@@ -110,10 +110,10 @@ export default function Settings() {
 
   const restaurantCard = (
     <Card as="section" aria-labelledby="restaurant">
-      <CardHeader id="restaurant" title={theatre ? 'Theatre' : 'Restaurant'} description="Shown on the bill and the diner's menu." />
+      <CardHeader id="restaurant" title={office ? 'Business' : theatre ? 'Theatre' : 'Restaurant'} description="Shown on the bill and the diner's menu." />
       <form onSubmit={submit} noValidate className="space-y-4 p-4 sm:p-5">
         {formError && <Alert>{formError}</Alert>}
-        <Input label={theatre ? 'Theatre name' : 'Restaurant name'} value={values.name} onChange={set('name')} error={errors.name} required maxLength={100} autoComplete="organization" />
+        <Input label={nameLabel} value={values.name} onChange={set('name')} error={errors.name} required maxLength={100} autoComplete="organization" />
         <Input
           label="Tax percent"
           value={values.tax_percent}
@@ -179,10 +179,10 @@ export default function Settings() {
           <LogoCard />
           {restaurantCard}
           <BillDetailsCard />
-          {/* Restaurant or theatre is decided in the owner console; the owner's own account has no other place for it. */}
+          {/* The type of business is decided in the owner console; the owner's own account has no other place for it. */}
           {vendor.is_super_admin && <VenueCard />}
-          {/* A seat has no code: nobody types one in the dark. */}
-          {!theatre && <TableCodeCard />}
+          {/* Only a table has a code: nobody types one in a dark hall, and an office's sticker is inside the office. */}
+          {!theatre && !office && <TableCodeCard />}
         </div>
         <div className="min-w-0 space-y-3 @xl:space-y-4">
           <AlertSettingsCard />

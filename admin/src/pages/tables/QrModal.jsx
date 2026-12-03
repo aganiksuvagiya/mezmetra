@@ -19,9 +19,10 @@ import { usePlace } from '../../lib/usePlace.js';
  */
 export default function QrModal({ table, onClose, onChanged }) {
   const { vendor } = useAuth();
-  const { theatre, word, lower } = usePlace();
-  // The table code is printed on the card unless the restaurant has switched it off; a theatre's seats have none.
-  const codeOn = !theatre && (vendor?.table_code_mode ?? 'off') !== 'off';
+  const { theatre, office, word, lower } = usePlace();
+  // The table code is printed on the card unless the restaurant has switched it off; a seat or an office has none.
+  const codeOn = !theatre && !office && (vendor?.table_code_mode ?? 'off') !== 'off';
+  const on = office ? 'in' : 'on'; // a card goes on a table or a seat, and in an office
   // The table's link, and a counter that fetches the picture again once the link is replaced.
   const [link, setLink] = useState({ url: table.qr_url, version: 0 });
   const [replacing, setReplacing] = useState(false);
@@ -63,7 +64,7 @@ export default function QrModal({ table, onClose, onChanged }) {
   return (
     <Modal
       title={`QR code · ${word} ${table.number}`}
-      description={`Print this card and place it on the ${lower}. Diners scan the code to open your menu.`}
+      description={`Print this card and place it ${on} the ${lower}. People scan the code to open your menu.`}
       size="sm"
       onClose={onClose}
       footer={
@@ -123,7 +124,7 @@ export default function QrModal({ table, onClose, onChanged }) {
         <ConfirmDialog
           open={replacing}
           title={`New QR code for ${lower} ${table.number}?`}
-          message={`The printed card on the ${lower} stops working at once, and so does every photo of it. Print the new card right away.`}
+          message={`The printed card ${on} the ${lower} stops working at once, and so does every photo of it. Print the new card right away.`}
           confirmLabel="Make new QR code"
           cancelLabel="Keep this one"
           onCancel={() => setReplacing(false)}

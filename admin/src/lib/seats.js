@@ -11,3 +11,14 @@ export const isScreenName = (name) => /^(screen|audi|hall)\b/i.test(name);
 
 /** The screen to show first: the first that reads like one. */
 export const firstScreen = (screens) => screens.find(isScreenName) ?? screens[0] ?? '';
+
+/** Whether an area's name reads like a wing of a building ("Wing A", "Main wing"). */
+export const isWingName = (name) => /\bwing\b/i.test(name);
+
+export const firstWing = (wings) => wings.find(isWingName) ?? wings[0] ?? '';
+
+/** Floors in the order people count them: ground first, then 1, 2 … 10; offices with a name of their own last. */
+export const byFloor = (a, b) => {
+  const rank = (floor) => (floor === 'G' ? 0 : floor === '' ? Infinity : Number(floor));
+  return rank(a) - rank(b);
+};

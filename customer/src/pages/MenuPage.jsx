@@ -7,7 +7,7 @@ import { Button } from '../components/Button';
 import { ChevronRightIcon, CloseIcon, MenuBookIcon, SearchIcon } from '../components/Icons';
 import CategoryBar from '../components/CategoryBar';
 import { prefersReducedMotion } from '../lib/motion';
-import { isTheatre, placeWord } from '../../../shared/venue.js';
+import { isOffice, isTheatre, placeWord } from '../../../shared/venue.js';
 import ItemSheet from '../components/ItemSheet';
 import RecentOrders from '../components/RecentOrders';
 import VendorMark from '../components/VendorMark';
@@ -32,6 +32,7 @@ function activeOrderText(order) {
   if (order.awaiting_payment) return 'Waiting for your payment';
   const stage = order.status === 'accepted' && order.ready_at ? 'ready' : order.status;
   if (stage === 'ready' && isTheatre(order.vendor?.venue_type)) return 'Ready - on its way to your seat';
+  if (stage === 'ready' && isOffice(order.vendor?.venue_type)) return 'Ready - on its way to your office';
   return ORDER_STATUS_TEXT[stage] ?? 'In progress';
 }
 
@@ -119,7 +120,7 @@ export default function MenuPage() {
   // The ways of paying this restaurant takes, shown under its name so nobody is surprised at the cart.
   const payChips = [
     ['razorpay', 'phonepe'].some((name) => menu.payment_options?.[name]) && { key: 'online', label: 'Card & online' },
-    menu.payment_options?.cash && { key: 'cash', label: isTheatre(menu.vendor?.venue_type) ? 'Cash at your seat' : 'Pay at counter' },
+    menu.payment_options?.cash && { key: 'cash', label: isTheatre(menu.vendor?.venue_type) ? 'Cash at your seat' : isOffice(menu.vendor?.venue_type) ? 'Cash on delivery' : 'Pay at counter' },
   ].filter(Boolean);
 
   const sections = useMemo(() => {

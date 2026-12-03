@@ -42,6 +42,7 @@ export function writeReportPdf(res, report) {
     if (m.orders > 0) row(`${METHOD[m.method] ?? m.method}`, `${money(m.amount)}  (${m.orders})`, { indent: 12 });
   }
   row('Dishes and extras', money(summary.sales.subtotal), { indent: 12 });
+  if (summary.sales.discount > 0) row('Discount given', `- ${money(summary.sales.discount)}`, { indent: 12 });
   row('Tax', money(summary.sales.tax), { indent: 12 });
 
   heading('Orders placed');

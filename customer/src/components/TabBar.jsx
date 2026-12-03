@@ -18,7 +18,7 @@ const tabClass = 'relative flex h-14 w-full flex-col items-center justify-center
  * Orders (what this phone has ordered, in a sheet) and Help (call the waiter / ask for the bill, in a sheet), so each is one tap away
  * however far down the menu you are. While the cart has something in it a "View cart · ₹199" button floats just above the bar.
  */
-export function Dock({ token, vendorName, count, subtotalPaise, theatre = false }) {
+export function Dock({ token, vendorName, count, subtotalPaise, theatre = false, office = false }) {
   const design = useDesign();
   const [helpOpen, setHelpOpen] = useState(false);
   const [ordersOpen, setOrdersOpen] = useState(false);
@@ -135,7 +135,7 @@ export function Dock({ token, vendorName, count, subtotalPaise, theatre = false 
               </h2>
               <p className="mt-1 text-[15px] text-ink-soft">We will let the staff know right away.</p>
             </div>
-            <ServiceButtons tableToken={token} grid theatre={theatre} />
+            <ServiceButtons tableToken={token} grid theatre={theatre} office={office} />
           </div>
         </BottomSheet>
       )}

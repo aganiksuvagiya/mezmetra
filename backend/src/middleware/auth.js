@@ -82,18 +82,21 @@ export function requireSuperAdmin(req, _res, next) {
   return next();
 }
 
-// What a kitchen login may do in the restaurant's admin API: look at the orders, accept (or refuse) one, and mark one ready. Nothing else:
-// not the menu, tables, payments, reports or settings, and not completing an order (that is staff taking the money).
+// What a kitchen login may do in the restaurant's admin API: look at the orders, accept (or refuse) one, mark one ready, and say
+// which dishes are sold out. Nothing else: not editing the menu, tables, payments, reports or settings, and not completing an order
+// (that is staff taking the money).
 const KITCHEN_CAN = [
   ['GET', /^\/orders\/?$/],
   ['GET', /^\/orders\/\d+$/],
   ['PATCH', /^\/orders\/\d+\/status$/, (req) => ['accepted', 'cancelled'].includes(req.body?.status)],
   ['POST', /^\/orders\/\d+\/ready$/],
+  ['GET', /^\/kitchen-menu\/?$/],
+  ['PATCH', /^\/kitchen-menu\/\d+$/],
 ];
 
 /** Mounted after requireActiveVendor on the admin API. A normal restaurant login passes untouched. */
 export function kitchenGuard(req, _res, next) {
   if (!req.staffId) return next();
   const ok = KITCHEN_CAN.some(([method, path, check]) => req.method === method && path.test(req.path) && (!check || check(req)));
-  return next(ok ? undefined : forbidden('The kitchen login can only work with orders.'));
+  return next(ok ? undefined : forbidden('The kitchen login can only work with orders and sold-out dishes.'));
 }

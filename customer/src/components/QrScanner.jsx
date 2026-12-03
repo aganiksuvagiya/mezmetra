@@ -3,7 +3,7 @@ import { CAMERA_PROBLEM_TEXT, cameraProblem, decodeCanvas, decodeImageFile, desc
 import { parseTableLink } from '../lib/ids';
 import { CloseIcon, ImageIcon, SpinnerIcon } from './Icons';
 
-const NOT_TABLE = "That QR code isn't a MezMitra code. Scan the one on your table or seat.";
+const NOT_TABLE = "That QR code isn't a MezMitra code. Scan the one on your table, seat or office.";
 const NO_CODE_IN_PHOTO = "We couldn't find a QR code in that photo. Try again closer to the code and in good light.";
 
 const Corner = ({ className }) => <span aria-hidden="true" className={`absolute size-9 border-white ${className}`} />;
@@ -184,7 +184,7 @@ export default function QrScanner({ onToken, onClose }) {
 
       <div className="mx-auto w-full max-w-md space-y-3 px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-3">
         <p role="status" aria-live="polite" className="min-h-6 text-center text-sm text-white/85">
-          {notice || (state === 'scanning' ? 'Point your camera at the QR code on your table or seat.' : '')}
+          {notice || (state === 'scanning' ? 'Point your camera at the QR code on your table, seat or office sticker.' : '')}
         </p>
         <input ref={fileRef} type="file" accept="image/*" onChange={onPhoto} className="sr-only" tabIndex={-1} aria-label="Choose a photo of the QR code" />
         <button

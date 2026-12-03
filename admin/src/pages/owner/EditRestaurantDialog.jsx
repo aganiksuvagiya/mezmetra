@@ -5,11 +5,18 @@ import { focusFirstInvalid, Input } from '../../components/Field.jsx';
 import Modal from '../../components/Modal.jsx';
 import { api, splitFieldErrors } from '../../lib/api.js';
 import { useAction } from '../../lib/hooks.js';
-import VenueChoice from './VenueChoice.jsx';
+import VenueChoice, { NAME_LABEL } from './VenueChoice.jsx';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-/** Fix a customer's name, the email it signs in with, or whether it is a restaurant or a theatre. The password and data stay as they are. */
+// What changing to each type does to how people order.
+const CHANGE_NOTE = {
+  restaurant: 'This changes how their people order: seats or offices are called tables again, cash is offered as set in their Payments, and new orders reach the kitchen at once.',
+  theatre: 'This changes how their people order: tables become seats, an order paid online reaches the kitchen after it is paid, and a cash order reaches it at once if cash is on in their Payments.',
+  office: 'This changes how their people order: tables become offices, new orders reach the kitchen at once, cash is collected on delivery and no table code is asked for.',
+};
+
+/** Fix a customer's name, the email it signs in with, or its type of business. The password and data stay as they are. */
 export default function EditRestaurantDialog({ restaurant, onClose, onDone }) {
   const [run, busy] = useAction();
   const was = restaurant.venue_type ?? 'restaurant';
@@ -28,7 +35,7 @@ export default function EditRestaurantDialog({ restaurant, onClose, onDone }) {
     event.preventDefault();
     const form = event.currentTarget;
     const found = {};
-    if (values.name.trim().length < 2) found.name = `Enter the ${kind} name (at least 2 characters).`;
+    if (values.name.trim().length < 2) found.name = `Enter the ${NAME_LABEL[kind].toLowerCase()} (at least 2 characters).`;
     if (!EMAIL_RE.test(values.email.trim())) found.email = 'Enter a valid email address.';
     setErrors(found);
     setServerError(null);
@@ -77,12 +84,10 @@ export default function EditRestaurantDialog({ restaurant, onClose, onDone }) {
         <VenueChoice value={values.venue_type} onChange={(venue_type) => setValues((v) => ({ ...v, venue_type }))} />
         {kind !== was && (
           <Alert tone="warning">
-            {kind === 'theatre'
-              ? 'This changes how their people order: tables become seats, an order paid online reaches the kitchen after it is paid, and a cash order reaches it at once if cash is on in their Payments.'
-              : 'This changes how their people order: seats are called tables again, cash is offered as set in their Payments, and new orders reach the kitchen at once.'}
+            {CHANGE_NOTE[kind]}
           </Alert>
         )}
-        <Input label={kind === 'theatre' ? 'Theatre name' : 'Restaurant name'} name="name" value={values.name} onChange={set('name')} error={errors.name} required maxLength={100} autoComplete="off" data-autofocus />
+        <Input label={NAME_LABEL[kind]} name="name" value={values.name} onChange={set('name')} error={errors.name} required maxLength={100} autoComplete="off" data-autofocus />
         <Input
           label="Login email"
           name="email"

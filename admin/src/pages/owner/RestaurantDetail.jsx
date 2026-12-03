@@ -16,6 +16,7 @@ import EditRestaurantDialog from './EditRestaurantDialog.jsx';
 import SuspendDialog from './SuspendDialog.jsx';
 import { Avatar, buttonClass, Figures, Label, Panel, Row, Section } from './ui.jsx';
 import { placeWord } from '../../../../shared/venue.js';
+import { TYPE_LABEL } from './VenueChoice.jsx';
 
 const WAYS = { cash: 'Pay at counter', razorpay: 'Razorpay', phonepe: 'PhonePe' };
 
@@ -111,7 +112,7 @@ function DeleteDialog({ restaurant, onClose, onDone }) {
       role="alertdialog"
       size="sm"
       title={`Delete ${restaurant.name}?`}
-      description={`This permanently deletes the ${restaurant.venue_type ?? 'restaurant'} and everything of it: ${formatNumber(restaurant.orders_total)} orders, ${formatNumber(restaurant.tables)} ${placeWord(restaurant.venue_type).toLowerCase()}s and ${formatNumber(restaurant.items)} dishes. It cannot be undone.`}
+      description={`This permanently deletes the ${TYPE_LABEL[restaurant.venue_type ?? 'restaurant'].toLowerCase()} and everything of it: ${formatNumber(restaurant.orders_total)} orders, ${formatNumber(restaurant.tables)} ${placeWord(restaurant.venue_type).toLowerCase()}s and ${formatNumber(restaurant.items)} dishes. It cannot be undone.`}
       onClose={onClose}
       dismissible={!busy}
       onSubmit={submit}
@@ -209,7 +210,7 @@ export default function RestaurantDetail() {
                 <h1 className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[1.75rem] font-bold leading-tight tracking-[-0.025em]">
                   <span className="break-words">{d.name}</span>
                   {protectedAccount && <Label tone="blue">Platform owner</Label>}
-                  {d.venue_type === 'theatre' && <Label>Theatre</Label>}
+                  {d.venue_type !== 'restaurant' && <Label>{TYPE_LABEL[d.venue_type]}</Label>}
                   <Label tone={suspended ? 'red' : 'green'}>{suspended ? 'Suspended' : 'Active'}</Label>
                 </h1>
                 <p className="k-l2 break-all text-[0.9375rem]">{d.email}</p>

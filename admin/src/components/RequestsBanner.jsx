@@ -53,7 +53,7 @@ export default function RequestsBanner() {
         {requests.map((r) => {
           const kind = KIND[r.kind] ?? KIND.waiter;
           const Icon = kind.icon;
-          const label = place.theatre && r.kind === 'waiter' ? 'Staff' : kind.label;
+          const label = (place.theatre || place.office) && r.kind === 'waiter' ? 'Staff' : kind.label;
           const busy = busyId === r.id;
           return (
             <li key={r.id} className="shrink-0">

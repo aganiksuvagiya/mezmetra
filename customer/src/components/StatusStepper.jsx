@@ -8,11 +8,12 @@ const STEPS = [
 ];
 
 /** Received -> Preparing (the kitchen accepted it) -> Ready -> Completed. `ready` is the kitchen saying an accepted order is done. (Cancelled orders are shown by the page itself.) */
-export default function StatusStepper({ status, ready = false, tone = 'default', theatre = false, awaiting = false, paid = false }) {
+export default function StatusStepper({ status, ready = false, tone = 'default', theatre = false, office = false, awaiting = false, paid = false }) {
   // At a theatre the order is brought to the seat at the end. Its first step names the payment when there was one up front: still
   // awaited, or made. A cash order is simply received.
   const first = awaiting ? 'Payment' : paid ? 'Paid' : 'Received';
-  const labels = theatre ? { pending: first, completed: 'Delivered' } : {};
+  // An office's order is delivered too.
+  const labels = theatre ? { pending: first, completed: 'Delivered' } : office ? { completed: 'Delivered' } : {};
   const light = tone === 'light'; // on a dark brand card
   const key = status === 'accepted' && ready ? 'ready' : status;
   const current = Math.max(0, STEPS.findIndex((s) => s.key === key));

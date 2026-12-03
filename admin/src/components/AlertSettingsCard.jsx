@@ -80,7 +80,7 @@ export default function AlertSettingsCard() {
         <SwitchField
           label="Read new orders out loud"
           description={
-            supported ? `Says the ${place.lower} and each dish with its quantity after the chime, like “New order. ${place.word} ${place.theatre ? 'F 12' : '3'}. 1 Tea, 2 Samosa.”` : 'This browser cannot read text out loud, so you will only hear the chime.'
+            supported ? `Says the ${place.lower} and each dish with its quantity after the chime, like “New order. ${place.word} ${place.theatre ? 'F 12' : place.office ? 'A 101' : '3'}. 1 Tea, 2 Samosa.”` : 'This browser cannot read text out loud, so you will only hear the chime.'
           }
           checked={supported && prefs.on}
           disabled={!supported}
@@ -128,7 +128,7 @@ export default function AlertSettingsCard() {
             )}
 
             <div className="flex flex-wrap items-center gap-3 rounded-xl bg-slate-50 p-3">
-              <Button variant="secondary" onClick={() => speakSample(prefs, { theatre: place.theatre })}>
+              <Button variant="secondary" onClick={() => speakSample(prefs, { theatre: place.theatre, office: place.office })}>
                 Test voice
               </Button>
               <p className="min-w-0 flex-1 basis-48 text-xs text-slate-500">Plays a made-up order so you can hear the chosen voice and speed.</p>

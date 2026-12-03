@@ -12,7 +12,7 @@ export default function NotFound() {
         title="We can't find that page"
         action={<LinkButton to="/" block>Go to the start</LinkButton>}
       >
-        The link may be incomplete. Scan the QR code on your table or seat to open the menu.
+        The link may be incomplete. Scan your table, seat or office QR code to open the menu.
       </EmptyState>
     </main>
   );

@@ -11,13 +11,19 @@ const KINDS = [
     value: 'restaurant',
     title: 'Restaurant or café',
     text: 'A QR code on each table. Orders reach the kitchen at once; diners pay at the counter or online.',
-    change: 'Seats are called tables again, and cash at the counter is offered as you set it in Payments. New orders reach the kitchen at once.',
+    change: 'Seats or offices are called tables again, and cash at the counter is offered as you set it in Payments. New orders reach the kitchen at once.',
   },
   {
     value: 'theatre',
     title: 'Theatre or cinema',
     text: 'A QR sticker on each seat. Online orders reach the kitchen once paid; cash orders reach it at once.',
     change: 'Tables are called seats. An order paid online reaches the kitchen after it is paid; a cash order reaches it at once (switch cash off in Payments to take paid orders only).',
+  },
+  {
+    value: 'office',
+    title: 'Office building',
+    text: 'A QR sticker in each office, by wing and floor. Orders reach the kitchen at once; cash on delivery or online.',
+    change: 'Tables are called offices and areas are wings. New orders reach the kitchen at once; cash is collected on delivery, and no table code is asked for.',
   },
 ];
 
@@ -48,9 +54,10 @@ export default function VenueCard() {
             </label>
           ))}
         </fieldset>
-        {venue === 'theatre' && (
+        {venue !== 'restaurant' && (
           <p className="text-sm text-slate-600">
-            Next: add your <Link to="/tables" className="font-semibold text-brand-700 underline underline-offset-2">seats</Link> and check how people can pay in{' '}
+            Next: add your{' '}
+            <Link to="/tables" className="font-semibold text-brand-700 underline underline-offset-2">{venue === 'office' ? 'offices' : 'seats'}</Link> and check how people can pay in{' '}
             <Link to="/payments" className="font-semibold text-brand-700 underline underline-offset-2">Payments</Link>.
           </p>
         )}

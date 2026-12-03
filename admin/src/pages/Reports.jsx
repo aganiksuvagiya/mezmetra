@@ -157,6 +157,12 @@ export default function Reports() {
                         <span className="font-semibold text-slate-900 tabular-nums">{fmt.money(m.amount)}</span>
                       </li>
                     ))}
+                  {d.sales.discount > 0 && (
+                    <li className="flex justify-between gap-3 text-xs text-slate-500">
+                      <span>Discount given (already taken off)</span>
+                      <span className="tabular-nums">{fmt.money(d.sales.discount)}</span>
+                    </li>
+                  )}
                   <li className="flex justify-between gap-3 text-xs text-slate-500">
                     <span>Includes tax</span>
                     <span className="tabular-nums">{fmt.money(d.sales.tax)}</span>

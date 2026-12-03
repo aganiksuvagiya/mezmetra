@@ -11,7 +11,8 @@ export const newRestaurantSchema = z.object({
   name: z.string().trim().min(2, 'Enter the restaurant name').max(100),
   email: emailField,
   password: z.string().min(8, 'Use at least 8 characters').max(200),
-  // 'restaurant' (a QR code on each table) or 'theatre' (on each seat; online orders are paid before the kitchen). The platform owner decides it.
+  // 'restaurant' (a QR code on each table), 'theatre' (on each seat; online orders are paid before the kitchen) or 'office' (in each office
+  // of a building). The platform owner decides it.
   venue_type: z.enum(VENUE_TYPES).default('restaurant'),
 });
 

@@ -38,9 +38,10 @@ function orderStages(table) {
   return [table.new_orders && `${table.new_orders} new`, preparing && `${preparing} preparing`, table.ready_orders && `${table.ready_orders} ready`].filter(Boolean).join(' · ');
 }
 
-/** Tables for a restaurant; a theatre has seats, far more of them, laid out by screen and row. */
+/** Tables for a restaurant. A theatre's seats and a building's offices are far more of them, laid out in groups and rows. */
 export default function Tables() {
-  return usePlace().theatre ? <Seats /> : <RestaurantTables />;
+  const { theatre, office } = usePlace();
+  return theatre || office ? <Seats /> : <RestaurantTables />;
 }
 
 function RestaurantTables() {

@@ -102,6 +102,7 @@ const limiter = (options) =>
 // In an interval a few hundred phones order within minutes, often through one shared address (the hall's Wi-Fi, or a mobile
 // network that puts many phones behind one). Limits per address alone would turn most of them away. So a request that carries a
 // theatre's seat link, order link or picture is counted differently: per seat or order, with a much higher ceiling per address.
+// An office building is counted the same way: its offices often share one internet connection, and tea time is a rush too.
 // Everything else (restaurants, and links that do not exist) keeps the per-address limits.
 
 const LINKS = [
@@ -113,7 +114,7 @@ const LINKS = [
 const KNOWN_FOR_MS = 60_000; // how long "is this link a theatre's?" is remembered
 const KNOWN_MOST = 20_000;
 
-/** For a request on the public routes: { kind: 'link' | 'picture', id } when it is a theatre's, otherwise null. */
+/** For a request on the public routes: { kind: 'link' | 'picture', id } when it is a theatre's or a building's, otherwise null. */
 function crowdFinder(db) {
   const known = new Map(); // path part -> { theatre, until }
   const lookUp = async (req) => {
@@ -124,7 +125,7 @@ function crowdFinder(db) {
       let found = known.get(key);
       if (!found || found.until < Date.now()) {
         const { rows } = await db.query(sql, [id]);
-        found = { theatre: rows[0]?.venue_type === 'theatre', until: Date.now() + KNOWN_FOR_MS };
+        found = { theatre: rows[0]?.venue_type === 'theatre' || rows[0]?.venue_type === 'office', until: Date.now() + KNOWN_FOR_MS };
         if (known.size >= KNOWN_MOST) known.clear();
         known.set(key, found);
       }

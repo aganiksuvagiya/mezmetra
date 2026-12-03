@@ -7,9 +7,10 @@ import { LiveOrdersProvider, useLiveOrders } from '../context/LiveOrdersContext.
 import { useAuth } from '../context/AuthContext.jsx';
 import { api } from '../lib/api.js';
 import { cx } from '../lib/cx.js';
-import { useDocumentTitle } from '../lib/hooks.js';
+import { useDocumentTitle, useQuery } from '../lib/hooks.js';
 import { printOrderSlips, readAutoSlip, writeAutoSlip } from '../lib/orderSlip.js';
 import { usePlace } from '../lib/usePlace.js';
+import SoldOutSheet from './kitchen/SoldOutSheet.jsx';
 
 // The kitchen screen, drawn the way Apple draws its own apps: system fonts and colours, a grouped grey background, white cards with large
 // rounded corners, hairline separators, tinted capsules and filled system buttons (the look itself lives in index.css as `.kitchen`).
@@ -318,6 +319,10 @@ function Kitchen() {
   const [fullscreen, setFullscreen] = useState(Boolean(document.fullscreenElement));
   const [awake, setAwake] = useState(false);
   const [autoSlip, setAutoSlip] = useState(readAutoSlip);
+  const [dishesOpen, setDishesOpen] = useState(false);
+  // What has run out can change from the admin too, so it is asked for now and then.
+  const menu = useQuery(() => api('/api/admin/kitchen-menu'), [], { interval: 30_000 });
+  const soldOut = (menu.data ?? []).filter((d) => d.is_sold_out).length;
 
   // A bigger or smaller screen text: the whole page scales (everything is in rem).
   useEffect(() => {
@@ -493,6 +498,17 @@ function Kitchen() {
               <span className={cx('size-2 rounded-full', stale ? 'k-bg-red' : 'k-bg-green')} />
               {stale ? 'Offline' : 'Live'}
             </span>
+            <button
+              type="button"
+              onClick={() => {
+                menu.reload();
+                setDishesOpen(true);
+              }}
+              aria-haspopup="dialog"
+              className={cx('inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-[0.8125rem] font-semibold transition active:scale-95', soldOut > 0 ? 'k-pill-red' : 'k-fill k-l1')}
+            >
+              {soldOut > 0 ? `Sold out · ${soldOut}` : 'Sold out'}
+            </button>
             {sound.supported && (
               <button
                 type="button"
@@ -698,6 +714,8 @@ function Kitchen() {
           </div>
         </div>
       )}
+
+      {dishesOpen && <SoldOutSheet menu={menu} look={look} onClose={() => setDishesOpen(false)} />}
 
       <ConfirmDialog
         open={Boolean(rejecting)}

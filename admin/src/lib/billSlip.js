@@ -36,6 +36,7 @@ export const billOfOrder = (order) => ({
   date: order.paid_at ?? order.created_at,
   items: order.items,
   subtotal: order.subtotal,
+  discount: order.discount,
   tax: order.tax,
   total: order.total,
   paidBy: order.payment_status === 'paid' ? (order.payment_method ?? 'cash') : null,
@@ -48,6 +49,7 @@ export const billOfTable = (bill, now = new Date()) => ({
   date: now,
   items: bill.orders.flatMap((o) => o.items),
   subtotal: bill.subtotal,
+  discount: bill.discount,
   tax: bill.tax,
   total: bill.total,
   paidBy: null,
@@ -67,7 +69,7 @@ export function billDocument(bill, vendor = {}) {
         `<tr><td>${escapeHtml(line.name)}${line.extras.map((e) => `<div class="extra">*${escapeHtml(e)}</div>`).join('')}</td><td>${line.quantity}</td><td>${plain(line.rate)}</td><td>${plain(line.amount)}</td></tr>`,
     )
     .join('');
-  const taxes = taxLines({ subtotal: bill.subtotal, tax: bill.tax, orders: bill.numbers.length }, vendor)
+  const taxes = taxLines({ subtotal: bill.subtotal, discount: bill.discount, tax: bill.tax, orders: bill.numbers.length }, vendor)
     .map((t) => `<div class="row"><span>${escapeHtml(t.label)}</span><span>${plain(t.amount)}</span></div>`)
     .join('');
   const quantity = bill.items.reduce((n, item) => n + item.quantity, 0);
@@ -97,7 +99,7 @@ footer { border-top: 1px dashed #000; padding-top: 2mm; text-align: center; }
 <header><h1>${escapeHtml(vendor.bill_name || vendor.name || '')}</h1>${head}<h2>${vendor.gstin ? 'Tax Invoice' : 'Bill'}</h2></header>
 <section><div class="row"><span>Memo# ${escapeHtml(bill.numbers.join(', '))}</span><span>${time}&nbsp; ${date}</span></div><div>${placeWord(vendor.venue_type)}: ${escapeHtml(bill.table)}</div></section>
 <section><table><thead><tr><th>Product</th><th>Qty</th><th>Rate</th><th>Amount</th></tr></thead><tbody>${rows}</tbody></table></section>
-<section><div class="row"><span>Sub Total</span><span>${plain(bill.subtotal)}</span></div>${taxes}</section>
+<section><div class="row"><span>Sub Total</span><span>${plain(bill.subtotal)}</span></div>${bill.discount > 0 ? `<div class="row"><span>Discount</span><span>-${plain(bill.discount)}</span></div>` : ''}${taxes}</section>
 <section><div class="total"><span>Total Qty: ${quantity}&nbsp; Amt:</span><b>${plain(bill.total)}</b></div><p>(${amountInWords(bill.total)})</p>${pay}</section>
 <footer><p>Thank you, please visit again...</p>${vendor.bill_contact ? `<p>For any feedback/query, please contact us on ${escapeHtml(vendor.bill_contact)}</p>` : ''}</footer>
 </body></html>`;

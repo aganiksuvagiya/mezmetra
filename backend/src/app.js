@@ -10,6 +10,7 @@ import { authRouter, vendorRouter } from './routes/auth.js';
 import { categoriesRouter } from './routes/categories.js';
 import { itemsRouter } from './routes/items.js';
 import { kitchenLoginRouter } from './routes/kitchenLogin.js';
+import { kitchenMenuRouter } from './routes/kitchenMenu.js';
 import { tablesRouter } from './routes/tables.js';
 import { ordersRouter } from './routes/orders.js';
 import { dashboardRouter } from './routes/dashboard.js';
@@ -80,6 +81,7 @@ export function createApp({ db, rateLimits = true, mailer = createMailer() } = {
   admin.use('/reports', reportsRouter(db));
   admin.use('/requests', requestsRouter(db));
   admin.use('/kitchen-login', kitchenLoginRouter(db, limits));
+  admin.use('/kitchen-menu', kitchenMenuRouter(db));
   app.use('/api/admin', admin);
   app.use('/api/platform', requireAuth, requireActiveVendor(db), requireSuperAdmin, platformRouter(db));
 

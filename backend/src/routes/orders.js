@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { config } from '../config.js';
 import { record } from '../lib/audit.js';
+import { applyDiscount, checkNotPaidOnline, closeOldQrs, discountSchema } from '../lib/discounts.js';
 import { HttpError, conflict, notFound, parse } from '../lib/errors.js';
 import { GATEWAYS, isRedirectGateway } from '../lib/gateways.js';
 import { toRupees } from '../lib/money.js';
@@ -53,6 +54,12 @@ const ATTENTION_SQL = `
     SELECT 'refund_unconfirmed', o.id, o.order_no, o.table_number, p.provider, p.amount_paise, p.refund_requested_at
       FROM payments p JOIN orders o ON o.id = p.order_id
      WHERE o.vendor_id = $1 AND NOT p.is_extra AND p.status = 'paid' AND p.refund_state = 'requested' AND p.refund_requested_at < now() - interval '15 minutes'
+    UNION ALL
+    -- An online payment that is not what the bill says: it was started before a discount was given (or taken back).
+    SELECT 'amount_differs', o.id, o.order_no, o.table_number, p.provider, p.amount_paise, p.paid_at
+      FROM payments p JOIN orders o ON o.id = p.order_id
+     WHERE o.vendor_id = $1 AND o.payment_status = 'paid' AND NOT p.is_extra AND p.status = 'paid' AND p.provider <> 'cash' AND p.refund_state IS NULL
+       AND p.amount_paise <> o.total_paise AND p.paid_at > now() - interval '7 days'
   ) a ORDER BY at DESC LIMIT 20`;
 
 export function ordersRouter(db) {
@@ -269,6 +276,28 @@ export function ordersRouter(db) {
     });
     await closeOpenQrs(db, order.id);
     res.json({ data: order });
+  });
+
+  // Staff take money off an unpaid bill (in rupees or as a percentage), or take that discount back.
+  const changeDiscount = async (req, wanted) => {
+    const mine = (await db.query(`SELECT id FROM orders WHERE id = $1 AND vendor_id = $2`, [req.params.id, req.vendorId])).rows[0];
+    if (!mine) throw notFound('Order');
+    await checkNotPaidOnline(db, [mine.id]);
+    const order = await db.tx(async (t) => {
+      const current = await lockOrder(t, req);
+      await applyDiscount(t, [current], wanted, { vendorId: req.vendorId, actor: req.vendorEmail });
+      return loadOne(t, current.id, req.vendorId);
+    });
+    await closeOldQrs(db, [order.id]);
+    return order;
+  };
+
+  router.post('/:id/discount', async (req, res) => {
+    res.json({ data: await changeDiscount(req, parse(discountSchema, req.body ?? {})) });
+  });
+
+  router.delete('/:id/discount', async (req, res) => {
+    res.json({ data: await changeDiscount(req, null) });
   });
 
   // Only an order that never involved money can be removed: anything paid, refunded or being paid stays on record.

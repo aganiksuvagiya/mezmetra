@@ -5,6 +5,7 @@ import { Input } from '../../components/Field.jsx';
 import Modal from '../../components/Modal.jsx';
 import { api } from '../../lib/api.js';
 import { useAction } from '../../lib/hooks.js';
+import { placeWord } from '../../../../shared/venue.js';
 
 /** Asks for an optional reason (shown to the restaurant when it tries to sign in), then suspends. */
 export default function SuspendDialog({ restaurant, onClose, onDone }) {
@@ -30,7 +31,7 @@ export default function SuspendDialog({ restaurant, onClose, onDone }) {
       role="alertdialog"
       size="sm"
       title={`Suspend ${restaurant.name}?`}
-      description={`They won't be able to sign in, and their ${restaurant.venue_type === 'theatre' ? 'seats' : 'tables'} stop taking orders, until you reactivate them. Their data is kept.`}
+      description={`They won't be able to sign in, and their ${placeWord(restaurant.venue_type).toLowerCase()}s stop taking orders, until you reactivate them. Their data is kept.`}
       onClose={onClose}
       dismissible={!busy}
       onSubmit={submit}

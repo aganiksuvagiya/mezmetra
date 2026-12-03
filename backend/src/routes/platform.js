@@ -14,7 +14,7 @@ import { addStarterMenu } from '../lib/starterMenus.js';
 
 // The platform owner's console: every restaurant on the product with enough numbers to see who is active, a page per restaurant
 // (profile, how it takes payments, recent orders, what the owner did to it) and the owner's actions on it: add a restaurant (the only
-// way an account comes to exist) as a restaurant or a theatre, fix its name, email or type, suspend / reactivate, set a new password and delete it. There is deliberately no "log in as": the owner never gets into a restaurant's admin.
+// way an account comes to exist) as a restaurant, a theatre or an office building, fix its name, email or type, suspend / reactivate, set a new password and delete it. There is deliberately no "log in as": the owner never gets into a restaurant's admin.
 // Every action is written to platform_audit.
 // Mounted behind requireAuth + requireActiveVendor + requireSuperAdmin.
 
@@ -147,7 +147,7 @@ export function platformRouter(db) {
       const vendor = await createRestaurantAccount(t, body);
       if (body.starter_menu) await addStarterMenu(t, vendor.id, vendor.venue_type);
       await audit(t, req, 'create', vendor, {
-        ...(vendor.venue_type === 'theatre' && { venue_type: 'theatre' }),
+        ...(vendor.venue_type !== 'restaurant' && { venue_type: vendor.venue_type }),
         ...(body.starter_menu && { starter_menu: true }),
       });
       const { rows } = await t.query(`${SELECT_RESTAURANTS} WHERE v.id = $1`, [vendor.id]);

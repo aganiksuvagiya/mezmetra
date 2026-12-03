@@ -116,6 +116,13 @@ const spokenSeat = (number) =>
 const hindiSeat = (number) =>
   `सीट ${spokenSeat(number).replace(/\b[A-Za-z]{1,2}\b/g, (letters) => [...letters.toUpperCase()].map((letter) => HINDI_LETTERS[letter]).join(' '))}`;
 
+/** An office is read as its wing and number: "A-101" is "A 101", "B-G03" is "B G 3". */
+const spokenOffice = (number) => spokenTable(String(number).replace(/([A-Za-z])(?=\d)/g, '$1 '));
+
+/** The same in Hindi: "ऑफिस ए 101". */
+const hindiOffice = (number) =>
+  `ऑफिस ${spokenOffice(number).replace(/\b[A-Za-z]{1,2}\b/g, (letters) => [...letters.toUpperCase()].map((letter) => HINDI_LETTERS[letter]).join(' '))}`;
+
 /** What is said, per language. `locale` is the BCP-47 tag the voice is looked up by. */
 export const VOICE_LANGS = {
   en: {
@@ -132,6 +139,9 @@ export const VOICE_LANGS = {
     sample: 'Voice is on. New orders will be read out.',
     seat: (number) => `Seat ${spokenSeat(number)}.`,
     staff: (number) => `Seat ${spokenSeat(number)} is calling staff.`,
+    office: (number) => `Office ${spokenOffice(number)}.`,
+    officeStaff: (number) => `Office ${spokenOffice(number)} is calling staff.`,
+    officeBill: (number) => `Office ${spokenOffice(number)} wants the bill.`,
   },
   hi: {
     label: 'हिन्दी (Hindi)',
@@ -147,6 +157,9 @@ export const VOICE_LANGS = {
     sample: 'आवाज़ चालू है। नए ऑर्डर बोले जाएंगे।',
     seat: (number) => `${hindiSeat(number)}।`,
     staff: (number) => `${hindiSeat(number)} पर स्टाफ़ को बुलाया है।`,
+    office: (number) => `${hindiOffice(number)}।`,
+    officeStaff: (number) => `${hindiOffice(number)} पर स्टाफ़ को बुलाया है।`,
+    officeBill: (number) => `${hindiOffice(number)} पर बिल माँगा है।`,
   },
 };
 
@@ -251,10 +264,10 @@ function saidDishes(dishes) {
   return served.map((dish) => (alike(dish) ? { ...dish, said: dish.name, plates: false } : dish));
 }
 
-/** The sentences for one new order. `order` is a row of the admin orders list; `theatre` says the number is a seat. */
-function orderSentences(order, lang, { theatre = false } = {}) {
+/** The sentences for one new order. `order` is a row of the admin orders list; `theatre` says the number is a seat, `office` an office. */
+function orderSentences(order, lang, { theatre = false, office = false } = {}) {
   const words = VOICE_LANGS[lang] ?? VOICE_LANGS.en;
-  const parts = [words.start, (theatre ? words.seat : words.table)(order.table_number)];
+  const parts = [words.start, (theatre ? words.seat : office ? words.office : words.table)(order.table_number)];
   const dishes = dishesOf(order);
   const qty = Number(order.total_quantity) || 0;
   if (dishes.length > 0) {
@@ -277,10 +290,11 @@ function sayOrder(order, prefs, options) {
   return texts.map((text) => speak(text, prefs)).some(Boolean);
 }
 
-/** What is said when a diner calls the waiter or asks for the bill (at a theatre: calls staff to a seat). */
-export function requestSentence(request, lang = 'en', { theatre = false } = {}) {
+/** What is said when a diner calls the waiter or asks for the bill (a theatre or an office building calls "staff"). */
+export function requestSentence(request, lang = 'en', { theatre = false, office = false } = {}) {
   const words = VOICE_LANGS[lang] ?? VOICE_LANGS.en;
-  const call = request.kind === 'bill' ? words.bill : theatre ? words.staff : words.waiter;
+  const call =
+    request.kind === 'bill' ? (office ? words.officeBill : words.bill) : theatre ? words.staff : office ? words.officeStaff : words.waiter;
   return call(request.table_number);
 }
 
@@ -301,10 +315,11 @@ export function speak(text, prefs = readVoicePrefs()) {
 }
 
 /** Says a made-up order, so the person can hear the chosen voice and speed. */
-export function speakSample(prefs = readVoicePrefs(), { theatre = false } = {}) {
+export function speakSample(prefs = readVoicePrefs(), { theatre = false, office = false } = {}) {
   const usable = usablePrefs(prefs);
   const items = [{ name: 'Cutting Chai', quantity: 1 }, { name: 'Bun Maska', quantity: 2 }];
-  return sayOrder({ table_number: theatre ? 'S1-F12' : 'T-03', items, total_quantity: 3, payment_status: theatre ? 'paid' : 'unpaid' }, usable, { theatre });
+  const number = theatre ? 'S1-F12' : office ? 'A-101' : 'T-03';
+  return sayOrder({ table_number: number, items, total_quantity: 3, payment_status: theatre ? 'paid' : 'unpaid' }, usable, { theatre, office });
 }
 
 /** Reads out new orders: each one by itself (up to 3), or a count when a lot arrive at once. Does nothing when voice is off. */

@@ -546,7 +546,7 @@ describe('a new customer starts with the menu of their type', () => {
     const { STARTER_MENUS } = await import('../src/lib/starterMenus.js');
     const { dishInHindi } = await import('../../admin/src/lib/hindiWords.js');
     const names = Object.values(STARTER_MENUS).flatMap((menu) => menu.flatMap((c) => c.items.map(([name]) => name)));
-    assert.equal(names.length, 19);
+    assert.equal(names.length, 30); // 11 restaurant, 8 theatre, 11 office canteen
     assert.deepEqual(names.filter((name) => /[A-Za-z]/.test(dishInHindi(name))), []);
   });
 });

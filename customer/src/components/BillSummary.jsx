@@ -1,8 +1,8 @@
 import { formatMoney, needsDecimals } from '../lib/money';
 
-/** Subtotal / tax / total. All amounts in rupees; the order page passes the server's numbers straight through. */
-export default function BillSummary({ subtotal, tax, total, taxLabel = 'Tax', totalLabel = 'Total', footnote }) {
-  const fixed = needsDecimals(subtotal, tax, total);
+/** Subtotal / discount / tax / total. All amounts in rupees; the order page passes the server's numbers straight through. */
+export default function BillSummary({ subtotal, discount = 0, tax, total, taxLabel = 'Tax', totalLabel = 'Total', footnote }) {
+  const fixed = needsDecimals(subtotal, discount, tax, total);
   const fmt = (v) => formatMoney(v, { fixed });
   return (
     <div>
@@ -11,6 +11,12 @@ export default function BillSummary({ subtotal, tax, total, taxLabel = 'Tax', to
           <dt className="text-ink-soft">Subtotal</dt>
           <dd className="font-semibold tabular-nums text-ink">{fmt(subtotal)}</dd>
         </div>
+        {discount > 0 && (
+          <div className="flex justify-between gap-3">
+            <dt className="text-ink-soft">Discount</dt>
+            <dd className="font-semibold tabular-nums text-emerald-700">− {fmt(discount)}</dd>
+          </div>
+        )}
         {tax > 0 && (
           <div className="flex justify-between gap-3">
             <dt className="text-ink-soft">{taxLabel}</dt>

@@ -150,16 +150,17 @@ export function writeReceipt(res, { vendor, order }) {
   });
 
   // --- Totals ------------------------------------------------------------------------------------------------------------
-  if (y + 130 > floor) y = nextPage();
+  if (y + 150 > floor) y = nextPage();
   y += 16;
   const boxX = right - 230;
   const totalRow = (label, value) => {
     text(label, boxX + 12, y, { width: 150, lineBreak: false }, { color: MUTED });
-    text(money(value), boxX + 100, y, { width: 120, align: 'right', lineBreak: false });
+    text(value < 0 ? `- ${money(-value)}` : money(value), boxX + 100, y, { width: 120, align: 'right', lineBreak: false });
     y += 19;
   };
   const wordsTop = y;
   totalRow('Subtotal', order.subtotal);
+  if (order.discount > 0) totalRow('Discount', -order.discount);
   for (const line of taxLines(order, vendor)) totalRow(line.label, line.amount);
   y += 4;
   doc.roundedRect(boxX, y, 230, 34, 8).fill(colour);

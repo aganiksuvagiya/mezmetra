@@ -64,7 +64,8 @@ export default function NotificationsPanel({ onClose }) {
   const describe = (n) => {
     switch (n.type) {
       case 'waiter':
-        return { label: place.theatre ? 'Staff call' : 'Waiter call', title: `${place.word} ${n.table}`, detail: place.theatre ? 'Is calling staff.' : 'Is calling the waiter.' };
+        const staff = place.theatre || place.office; // no waiters in a hall or a building
+        return { label: staff ? 'Staff call' : 'Waiter call', title: `${place.word} ${n.table}`, detail: staff ? 'Is calling staff.' : 'Is calling the waiter.' };
       case 'bill':
         return { label: 'Bill request', title: `${place.word} ${n.table}`, detail: 'Would like the bill.' };
       default:

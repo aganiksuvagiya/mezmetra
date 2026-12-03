@@ -25,7 +25,7 @@ export const ACTIVITY_FILTERS = [
 export function activityNote(a) {
   const d = a.detail ?? {};
   if (a.action === 'suspend' && d.reason) return d.reason;
-  if (a.action === 'create') return [d.venue_type === 'theatre' && 'Theatre', d.starter_menu && 'With a sample menu'].filter(Boolean).join(' · ');
+  if (a.action === 'create') return [{ theatre: 'Theatre', office: 'Office building' }[d.venue_type], d.starter_menu && 'With a sample menu'].filter(Boolean).join(' · ');
   if (a.action === 'update' && d.changes) {
     const { name, email, venue_type: type } = d.changes;
     return [name && `Name: ${name.from} → ${name.to}`, email && `Email: ${email.from} → ${email.to}`, type && `Type: ${type.from} → ${type.to}`].filter(Boolean).join(' · ');
