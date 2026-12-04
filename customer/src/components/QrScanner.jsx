@@ -186,7 +186,7 @@ export default function QrScanner({ onToken, onClose }) {
         <p role="status" aria-live="polite" className="min-h-6 text-center text-sm text-white/85">
           {notice || (state === 'scanning' ? 'Point your camera at the QR code on your table, seat or office sticker.' : '')}
         </p>
-        <input ref={fileRef} type="file" accept="image/*" onChange={onPhoto} className="sr-only" tabIndex={-1} aria-label="Choose a photo of the QR code" />
+        <input ref={fileRef} name="qr-photo" type="file" accept="image/*" onChange={onPhoto} className="sr-only" tabIndex={-1} aria-label="Choose a photo of the QR code" />
         <button
           type="button"
           onClick={() => fileRef.current?.click()}

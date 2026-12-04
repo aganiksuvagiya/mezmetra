@@ -59,6 +59,7 @@ export default function PaymentCard({ order, onPaid, onRefresh }) {
   const busy = useRef(false);
   const [qr, setQr] = useState(null); // { image_url } while the "scan to pay" QR is on screen
   const [qrLoading, setQrLoading] = useState(false);
+  const [qrOff, setQrOff] = useState(false); // a QR could not be made: stop offering one (opening the page again offers it again)
   const unverified = useRef(null); // Razorpay response we still have to confirm with the server
 
   const redirectGateway = order.payment_options?.phonepe === true; // otherwise online payment means Razorpay, which opens in a window
@@ -310,6 +311,7 @@ export default function PaymentCard({ order, onPaid, onRefresh }) {
       setQr(await startRazorpayQr(order.token));
     } catch (err) {
       setMessage({ tone: 'error', text: errorMessage(err, 'We could not make the QR code. Please tap “Pay online” instead.') });
+      if (err instanceof ApiError && err.code === 'RAZORPAY_QR_UNAVAILABLE') setQrOff(true);
       if (err instanceof ApiError && ['ALREADY_PAID', 'ORDER_CANCELLED'].includes(err.code)) onRefresh();
     } finally {
       setQrLoading(false);
@@ -367,6 +369,13 @@ export default function PaymentCard({ order, onPaid, onRefresh }) {
         setMessage({ tone: 'error', text: err.message });
         return;
       }
+      // The gateway refuses the restaurant's saved keys: trying again cannot help, so say where to pay instead.
+      if (err instanceof ApiError && err.code.endsWith('_BAD_KEYS')) {
+        const instead = counterOk ? (brought ? 'Please pay cash to the staff.' : 'Please pay at the counter.') : 'Please ask a member of staff.';
+        setMessage({ tone: 'error', text: `Online payment is not working here right now. ${instead}` });
+        setQrOff(true); // a QR needs the same keys
+        return;
+      }
       setMessage({ tone: 'error', text: errorMessage(err, `We couldn't start the payment. Please try again${counterOk ? (brought ? ' or pay cash to the staff' : ' or pay at the counter') : ', or ask a member of staff'}.`) });
       if (err instanceof ApiError && ['ALREADY_PAID', 'ORDER_CANCELLED'].includes(err.code)) onRefresh();
     }
@@ -407,7 +416,7 @@ export default function PaymentCard({ order, onPaid, onRefresh }) {
         </Button>
       )}
 
-      {online && !redirectGateway && phase !== 'confirm_failed' && (
+      {online && !redirectGateway && !qrOff && phase !== 'confirm_failed' && (
         <div className="mt-3">
           {!qr ? (
             <button
